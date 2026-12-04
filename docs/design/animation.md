@@ -188,6 +188,13 @@ landing, from JSON, on Linux and the phone.
 produces nothing, so **authoring comes first** — a **DragonBones JSON importer** (free editor, open
 format). Then build only what the playable slice (top-down arena) needs:
 
+> **Update, same day (research):** DragonBones turned out to be dead as an *editor* (Windows/Mac only,
+> abandoned since ~2018; successor LoongBones unverified). The leading option is **Spine JSON 4.2 read
+> by our own clean-room runtime**, authored in **Rigby2D** (open source, Linux, but a new beta) with
+> **Spine Essential** as the paid fallback — pending the user's decision and a licence check (docket
+> "Skeleton importer"). The runtime keeps a **format-neutral internal skeleton** (bones, slots, keys in
+> seconds), so stage 1 proceeds while the importer format is decided.
+
 **importer → 1 → 4 → 6**, then stage 5's events / skins / sockets as combat needs them.
 Rigid parts suit the flat-vector, thick-outline art style. Stages **2 (mixing), 3 (meshes / skinning)
 and 7 (tooling)** wait until a character really needs a bending limb or blended animations.
