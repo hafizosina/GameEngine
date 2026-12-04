@@ -10,8 +10,7 @@
 #   2. ANDROID_NDK_HOME exported
 #   3. android/local.properties created from template
 #   4. Gradle wrapper bootstrapped  (cd android && gradle wrapper)
-#   5. raylib built for Android arm64-v8a
-#   6. box2d built for Android arm64-v8a
+#   5. raylib built for Android arm64-v8a  (box2d is compiled from source by SCons)
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -38,16 +37,9 @@ if [[ ! -f "$ROOT/android/local.properties" ]]; then
 fi
 
 RAYLIB_SO="$ROOT/vendor/raylib/android/arm64-v8a/libraylib.a"
-BOX2D_SO="$ROOT/vendor/box2d/android/arm64-v8a/libbox2d.a"
 
 if [[ ! -f "$RAYLIB_SO" ]]; then
     echo "ERROR: Android raylib not found at $RAYLIB_SO"
-    echo "  See scripts/build-deps-android.sh to cross-compile vendor libs."
-    exit 1
-fi
-
-if [[ ! -f "$BOX2D_SO" ]]; then
-    echo "ERROR: Android box2d not found at $BOX2D_SO"
     echo "  See scripts/build-deps-android.sh to cross-compile vendor libs."
     exit 1
 fi

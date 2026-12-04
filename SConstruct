@@ -86,7 +86,7 @@ if platform == 'android':
 
     env.Replace(LIBPATH=[
         'vendor/raylib/android/arm64-v8a',
-        'vendor/box2d/android/arm64-v8a',
+        'build/android',                  # libbox2d.a, compiled from source below
     ])
     env.Replace(LIBS=['raylib', 'box2d', 'log', 'android', 'EGL', 'GLESv2', 'OpenSLES'])
 
@@ -122,8 +122,8 @@ if platform == 'linux':
     # Library directories (Linux only — Android uses Replace above)
     env.Append(LIBPATH=[
         'build',
+        'build/linux',                    # libbox2d.a, compiled from source below
         'vendor/raylib/src',
-        'vendor/box2d/build/bin'
     ])
 
     # Libraries to link
@@ -139,9 +139,31 @@ OBJ = 'build/' + platform
 env.VariantDir(OBJ + '/engine', 'engine', duplicate=0)
 env.VariantDir(OBJ + '/' + app, APP['src'], duplicate=0)
 
+# ── Box2D v3 (C) — compiled from source into build/<platform>/libbox2d.a ──
+# Own environment: C17, always -O2 (the solver is far too slow unoptimised, even in debug
+# builds), none of the engine's C++ defines. No -mavx2: x86-64 gets SSE2 and arm64 gets NEON
+# automatically; Box2D 3.2 additionally compiles an AVX2 solver path with per-function target
+# attributes and only picks it at runtime when the CPU supports it, so the binary runs on any
+# x86-64. -ffp-contract=off is upstream's determinism setting (no FMA contraction).
+# -Wno-unused-value silences Box2D's B2_UNUSED macro, as upstream's own build does.
+if not os.path.exists('vendor/box2d/src/physics_world.c'):
+    print('  ERROR: vendor/box2d is not Box2D v3 (vendor/box2d/src/physics_world.c missing).')
+    print('         Run ./setup_vendor.sh after removing the old vendor/box2d.')
+    Exit(1)
+b2env = env.Clone()
+b2env.Replace(
+    CPPDEFINES=[] if debug else ['NDEBUG'],   # asserts stay on in debug builds
+    CPPPATH=['vendor/box2d/include', 'vendor/box2d/src'],
+    CCFLAGS=[],
+    CFLAGS=['-std=c17', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Wno-unused-value']
+           + (['-fPIC'] if platform == 'android' else []),
+)
+b2env.VariantDir(OBJ + '/box2d', 'vendor/box2d/src', duplicate=0)
+box2d_lib = b2env.StaticLibrary(OBJ + '/box2d', Glob(OBJ + '/box2d/*.c'))
+
 ENGINE_DIRS = [
     'core', 'platform', 'utils', 'async', 'resources', 'assets', 'renderer', 'input',
-    'physics', 'scene', 'scene/transitions', 'audio',
+    'scene', 'scene/transitions', 'audio',
     'ui', 'ui/core', 'ui/style', 'ui/layout', 'ui/animation', 'ui/widgets', 'ui/screens', 'text',
 ]
 engine_src = []
@@ -163,4 +185,5 @@ else:
     env.Prepend(LIBS=['zhenzhu-engine'])
     target = env.Program(APP['exe'], app_src)
 
+Depends(target, box2d_lib)
 Default(target)

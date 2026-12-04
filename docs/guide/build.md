@@ -17,6 +17,8 @@ scons -c
 
 The build produces:
 - `build/libzhenzhu-engine.a` — engine static library
+- `build/<platform>/libbox2d.a` — Box2D v3.2.0, compiled from `vendor/box2d/src/*.c` (C17, always
+  `-O2`, even in debug builds)
 - `build/MyGame` — the game executable
 
 **Every `.cpp` you create in `game/src/` must be reachable from `SConstruct`.**  

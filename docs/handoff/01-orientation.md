@@ -19,7 +19,7 @@ A personal, from-scratch **2D game engine** plus a demo game that exercises it.
 |---|---|---|---|
 | raylib | 5.0 | window, GPU draw, input, audio, Android backend | `Renderer2D`, `Window`, `InputManager`, `AudioManager` |
 | EnTT | 3.13.0 | ECS storage | `Registry` |
-| Box2D | 2.4.1 | rigid-body physics (optional path, see below) | `PhysicsWorld2D`, `PhysicsSystem2D` |
+| Box2D | 3.2.0 | rigid-body physics; compiled from source by SCons (C17, `-O2`) | nothing yet — the 2.4 wrapper was deleted; new wrapper planned in `docs/design/physics-combat.md` |
 | spdlog | 1.13.0 | logging backend | `LOG_*` macros |
 | nlohmann_json | 3.11.3 | JSON | `Serializer`, the `*DB` classes |
 
@@ -46,7 +46,7 @@ Compiler flags are `-std=c++20 -Wall -Wextra -Wpedantic`. Objects go to `build/`
 ```bash
 export ANDROID_NDK_HOME=~/Android/Sdk/ndk/30.0.14904198
 
-bash scripts/build-deps-android.sh     # one-time: cross-compiles raylib + box2d   [ALREADY DONE]
+bash scripts/build-deps-android.sh     # one-time: cross-compiles raylib            [ALREADY DONE]
 scons platform=android debug=0         # → android/jni/arm64-v8a/libgame.so        [NOT YET RUN]
 cd android && ./gradlew assembleDebug  # → APK                                     [NOT YET RUN]
 
@@ -55,7 +55,8 @@ bash scripts/build-android.sh debug    # all of the above + optional `adb instal
 
 The Android branch of `SConstruct` replaces `CC`/`CXX`/`AR` with the NDK LLVM toolchain
 (`aarch64-linux-android26-clang++`), defines `PLATFORM_ANDROID`, adds `-fPIC`, and links
-`raylib box2d log android EGL GLESv2 OpenSLES` from `vendor/{raylib,box2d}/android/arm64-v8a/`. It
+`raylib box2d log android EGL GLESv2 OpenSLES` (raylib from `vendor/raylib/android/arm64-v8a/`, box2d
+compiled from source into `build/android/`). It
 compiles **engine + game together into one shared object** — no static library step, unlike the Linux
 branch. See `05-current-state.md` for exactly what is and is not done here.
 
@@ -88,7 +89,6 @@ engine/                    ← engine library; treated as read-only while writin
   async/       AsyncManager, ThreadPool, MainThreadDispatcher, AsyncHandle, AsyncJob
   pool/        ObjectPool<T>, PoolManager, Poolable
   ecs/         Registry (EnTT wrapper), Entity, components/ (19), systems/ (16)
-  physics/     PhysicsWorld2D, PhysicsSystem2D, RigidBody2D  (Box2D path)
   renderer/    Renderer2D, Camera2D, SpriteBatch, RenderLayer, DebugDraw2D
   input/       InputManager, Keyboard, Mouse, Gamepad, Touch, VirtualJoystick, InputAction
   audio/       AudioManager, SoundPlayer, MusicPlayer, AudioBus
