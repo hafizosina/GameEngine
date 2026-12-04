@@ -72,15 +72,20 @@ index/build; keep its globs in sync when adding a directory. Android: `docs/guid
 
 ```
 Logger → DataManager → Window → AsyncManager → AssetTracker → ResourceManager → InputManager
-→ AudioManager → Renderer2D → UITheme → UISystem → PhysicsWorld2D → SceneManager → first scene
+→ AudioManager → Renderer2D → UITheme → UISystem → SceneManager → first scene
 ```
+(No physics world yet: Box2D v3 lands per scene — `docs/design/physics-combat.md`.)
 
 ## Frame order (`Application::Run`)
 
 ```
-Timer::Tick → InputManager::Update → AsyncManager::Flush → fixed-step PhysicsWorld2D::Step
-→ SceneManager::Update → Renderer2D::Begin { SceneManager::Render, InputManager::RenderOverlays } → End
+Timer::Tick (dt ≤ 0.1 s) → InputManager::Update → AsyncManager::Flush
+→ 0..5 × SceneManager::FixedUpdate(1/60)   simulation: movement, collision, AI, damage, game timers
+→ SceneManager::Update(dt)                 per frame: input ("pressed"), camera, animation, UI
+→ Renderer2D::Begin { SceneManager::Render (lerp by Timer::GetAlpha), overlays } → End → UI pass
 ```
+Read "pressed this frame" input in `Update`, never in `FixedUpdate` (a frame has 0, 1 or 2+ steps).
+Anything the simulation moves draws interpolated: `Interpolation` component, `InterpolationSystem`.
 
 ## Coordinate spaces — the usual source of bugs
 

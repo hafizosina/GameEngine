@@ -13,6 +13,9 @@ public:
 
     // Fixed timestep accumulator
     bool   ShouldFixedUpdate();    // call in loop until false
+    // How far the clock is into the next fixed step, 0..1. Render interpolation factor:
+    // draw lerp(previous step, latest step, alpha).
+    float  GetAlpha() const { return m_Accumulator / m_FixedStep; }
 
 private:
     float  m_DeltaTime    = 0.0f;

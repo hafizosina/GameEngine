@@ -1,6 +1,7 @@
 #pragma once
 #include "scene/Scene.hpp"
 #include "ecs/systems/RenderSystem2D.hpp"
+#include "ecs/systems/InterpolationSystem.hpp"
 #include "ecs/systems/MovementSystem2D.hpp"
 #include "ecs/systems/CollisionSystem2D.hpp"
 #include "ecs/systems/DamageOnContactSystem.hpp"
@@ -25,6 +26,7 @@ class GameplayScene : public Scene {
 public:
     void OnEnter() override;
     void OnExit() override;
+    void FixedUpdate(float step) override;
     void Update(float dt) override;
     void Render() override;
     void RenderUI() override;
@@ -37,6 +39,7 @@ private:
     void SpawnEnemy();
 
     RenderSystem2D                  m_RenderSystem;
+    InterpolationSystem             m_Interpolation;
     MovementSystem2D                m_MovementSystem;
     SensorSystem                    m_SensorSystem;
     SolidCollisionSystem            m_SolidCollision;

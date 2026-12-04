@@ -16,7 +16,7 @@ struct FrameProfiler {
         auto it = m_StartTimes.find(name);
         if (it == m_StartTimes.end()) return;
         auto dt = std::chrono::high_resolution_clock::now() - it->second;
-        m_Samples[name] = std::chrono::duration<float, std::milli>(dt).count();
+        m_Samples[name] += std::chrono::duration<float, std::milli>(dt).count();   // sums repeats (fixed steps)
     }
 
     void Reset() {

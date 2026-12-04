@@ -104,9 +104,13 @@ void Application::Run() {
         }
 #endif
 
+#ifdef ENGINE_DEBUG
+        m_Profiler.Reset();   // frame start: fixed steps, Update and Render all count this frame
+#endif
         ProcessInput();
         m_Async.Flush();
 
+        // Simulation at a fixed rate (0, 1 or more steps), then the per-frame update.
         while (m_Timer.ShouldFixedUpdate())
             FixedUpdate();
 
@@ -184,7 +188,6 @@ void Application::ProcessInput() {
 
 void Application::Update(float dt) {
 #ifdef ENGINE_DEBUG
-    m_Profiler.Reset();
     m_Profiler.Begin("Audio");
 #endif
     m_Audio.Update();
@@ -199,7 +202,13 @@ void Application::Update(float dt) {
 }
 
 void Application::FixedUpdate() {
-    // Phase 4 — PhysicsWorld2D.Step() goes here
+#ifdef ENGINE_DEBUG
+    m_Profiler.Begin("Fixed");
+#endif
+    m_SceneManager.FixedUpdate(m_Timer.GetFixedStep());
+#ifdef ENGINE_DEBUG
+    m_Profiler.End("Fixed");
+#endif
 }
 
 void Application::Render() {

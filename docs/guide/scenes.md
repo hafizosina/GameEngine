@@ -18,6 +18,7 @@ public:
     void OnExit()   override;
     void OnPause()  override;   // called when another scene is pushed on top
     void OnResume() override;   // called when the scene on top is popped
+    void FixedUpdate(float step) override;   // optional: simulation at a fixed 60 Hz
     void Update(float dt) override;
     void Render() override;
 
@@ -73,6 +74,22 @@ void MyScene::Render() {
 ```
 
 `m_Registry` is already declared in `Scene` — use it directly inside your scene class.
+
+### FixedUpdate vs Update
+
+| | `FixedUpdate(step)` | `Update(dt)` |
+|---|---|---|
+| When | 0, 1 or more times per frame, before `Update`; always the same `step` (1/60 s) | once per frame, `dt` clamped to 0.1 s |
+| Put here | movement, collision, AI decisions, damage, game timers, spawn waves | input (`IsPressed`, taps), camera, animation, UI, effects |
+| Never | read "pressed this frame" input — it would be missed or doubled | change simulation state that must be frame-rate independent |
+
+Only the top scene gets `FixedUpdate`; a paused scene below an overlay doesn't simulate.
+
+Rendering: call `InterpolationSystem::Snapshot(m_Registry)` first thing in `FixedUpdate`, and pass
+`ServiceLocator::Get<Timer>()->GetAlpha()` to `RenderSystem2D::Render`. Entities with `Velocity2D` get
+an `Interpolation` component automatically and draw between their last two steps, so motion is smooth
+at any refresh rate. A camera that follows an entity should follow
+`InterpolationSystem::Position(reg, e, alpha)`. `GameplayScene` is the reference.
 
 ---
 

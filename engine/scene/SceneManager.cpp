@@ -16,6 +16,11 @@ void SceneManager::Shutdown() {
     LOG_INFO("SceneManager shutdown");
 }
 
+void SceneManager::FixedUpdate(float step) {
+    if (!m_Stack.empty())
+        m_Stack.back()->FixedUpdate(step);
+}
+
 void SceneManager::Update(float dt) {
     if (m_Transition) {
         m_Transition->Update(dt);

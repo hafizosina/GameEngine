@@ -2,6 +2,7 @@
 #include "entities/BulletEntity.hpp"
 #include "assets/SpawnTypes.hpp"
 #include "core/ServiceLocator.hpp"
+#include "core/Timer.hpp"
 #include "renderer/Renderer2D.hpp"
 #include "renderer/DebugDraw2D.hpp"
 #include "resources/ResourceManager.hpp"
@@ -75,22 +76,44 @@ void GameplayScene::OnExit()
     m_Hud.RemoveAllChildren();
 }
 
+void GameplayScene::FixedUpdate(float step)
+{
+    // Simulation, at a fixed rate. Everything that moves things, hurts things or counts game time.
+    m_Interpolation.Snapshot(m_Registry);   // first: positions before this step, for rendering
+
+    m_EnemySpawnTimer += step;
+    if (m_EnemySpawnTimer > m_EnemySpawnInterval && (int)m_Registry.View<EnemyAI>().size() < m_MaxEnemies) {
+        SpawnEnemy();
+        m_EnemySpawnTimer = 0.f;
+    }
+
+    m_TimerSystem.Update(m_Registry, step);  // bullet lifetimes, cooldowns
+    m_SensorSystem.Update(m_Registry);       // sensor hits first
+    m_FSMSystem.Update(m_Registry, step);    // AI reads sensors, decides velocity
+    m_MovementSystem.Update(m_Registry, step);
+    m_SolidCollision.Update(m_Registry);
+    m_CollisionSystem.Update(m_Registry);
+    m_DamageSystem.Update(m_Registry);
+}
+
 void GameplayScene::Update(float dt)
 {
-    // HUD first: the joystick writes the move axis the player systems read below.
+    // Per frame, after the fixed steps: input, camera, spawn requests.
+    // HUD first: the joystick writes the move axis the player script reads below, and captures its
+    // finger so gameplay ignores it.
     if (m_Hud.visible) {
         auto ctx = ServiceLocator::Get<UISystem>()->MakeContext(
             ServiceLocator::Get<Renderer2D>(), ServiceLocator::Get<InputManager>());
         m_Hud.Update(ctx, dt);
     }
 
-    // 0. Camera + player aim
     if (m_Registry.IsValid(m_Player)) {
         auto* renderer = ServiceLocator::Get<Renderer2D>();
-        auto* input = ServiceLocator::Get<InputManager>();
+        auto* input    = ServiceLocator::Get<InputManager>();
+        float alpha    = ServiceLocator::Get<Timer>()->GetAlpha();
 
-        auto& pTrans = m_Registry.Get<Transform2D>(m_Player);
-        m_Camera.Follow(pTrans.position, 6.f, dt);
+        // Follow where the player is drawn (interpolated), or the camera judders against it.
+        m_Camera.Follow(InterpolationSystem::Position(m_Registry, m_Player, alpha), 6.f, dt);
 
         // Aim follows the mouse, or on touch the newest finger the HUD didn't capture (never the
         // joystick finger). No free pointer: keep the last aim.
@@ -102,25 +125,9 @@ void GameplayScene::Update(float dt)
     }
     m_Camera.Update(dt);
 
-    // 1. Enemy Spawning
-    m_EnemySpawnTimer += dt;
-    if (m_EnemySpawnTimer > m_EnemySpawnInterval && (int)m_Registry.View<EnemyAI>().size() < m_MaxEnemies) {
-        SpawnEnemy();
-        m_EnemySpawnTimer = 0.f;
-    }
-
-    // 4. Update Timer System (handles bullet lifetimes, etc.)
-    m_TimerSystem.Update(m_Registry, dt);
-
-    // 5. Systems
-    m_ScriptSystem.Update(m_Registry, dt);  // player input → sets SpawnRequest
-    m_SpawnSystem.Update(m_Registry);       // dispatches pending spawn requests
-    m_SensorSystem.Update(m_Registry);      // populate sensor hits first
-    m_FSMSystem.Update(m_Registry, dt);     // AI reads sensor, decides velocity
-    m_MovementSystem.Update(m_Registry, dt);
-    m_SolidCollision.Update(m_Registry);
-    m_CollisionSystem.Update(m_Registry);
-    m_DamageSystem.Update(m_Registry);
+    // Input is read per frame: "pressed this frame" would be missed or doubled in a fixed step.
+    m_ScriptSystem.Update(m_Registry, dt);  // player input → velocity, SpawnQueue
+    m_SpawnSystem.Update(m_Registry);       // dispatches spawn requests (bullets)
 }
 
 void GameplayScene::Render()
@@ -133,7 +140,7 @@ void GameplayScene::Render()
     // Background layers (zOrder 0-49) — below entities
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH, 0, 49);
 
-    m_RenderSystem.Render(m_Registry, *renderer);
+    m_RenderSystem.Render(m_Registry, *renderer, ServiceLocator::Get<Timer>()->GetAlpha());
 #ifdef ENGINE_DEBUG
     auto* dm = ServiceLocator::Get<DataManager>();
     if (dm->settings.debug.drawCollisions) DebugDraw2D::DrawColliders(*renderer, m_Registry);
