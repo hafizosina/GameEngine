@@ -17,6 +17,7 @@
 #include "renderer/Camera2D.hpp"
 #include "tilemap/TileMap.hpp"
 #include "tilemap/TilemapRenderSystem.hpp"
+#include "ui/core/UICanvas.hpp"
 
 namespace Zhenzhu {
 
@@ -26,8 +27,11 @@ public:
     void OnExit() override;
     void Update(float dt) override;
     void Render() override;
+    void RenderUI() override;
+    bool HandleBack() override { return m_Hud.HandleBack(); }      // popups first; else as before
 
 private:
+    void BuildHud();
     void SetupTilemap();
     void SpawnWalls();
     void SpawnEnemy();
@@ -46,6 +50,7 @@ private:
     Camera2D                        m_Camera;
     TileMap                         m_TileMap;
     TilemapRenderSystem             m_TilemapRenderSystem;
+    UICanvas                        m_Hud;   // touch controls (Android)
 
     float        m_EnemySpawnTimer    = 0.f;
     float        m_EnemySpawnInterval = 1.f;

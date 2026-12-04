@@ -44,6 +44,14 @@ class ThemeDB
         // animation
         anim.buttonHoverScale = Serializer::GetFloat(j, "animation.buttonHoverScale", 1.05f);
         anim.transitionDuration = Serializer::GetFloat(j, "animation.transitionDuration", 0.3f);
+        // touch (UI units / seconds)
+        touch.minSize       = Serializer::GetFloat(j, "touch.minSize", 64.0f);
+        touch.slop          = Serializer::GetFloat(j, "touch.slop", 12.0f);
+        touch.longPressTime = Serializer::GetFloat(j, "touch.longPressTime", 0.5f);
+        touch.haptics       = Serializer::GetBool(j, "touch.haptics", true);
+        // layout
+        layout.referenceHeight = Serializer::GetFloat(j, "layout.referenceHeight", 720.0f);
+        layout.fontBaseSize    = Serializer::GetInt(j, "typography.fontBaseSize", 64);
 
         LOG_INFO("ThemeDB loaded");
     }
@@ -74,6 +82,18 @@ class ThemeDB
         float buttonHoverScale = 1.05f;
         float transitionDuration = 0.3f;
     } anim;
+
+    struct {
+        float minSize       = 64.0f;  // smallest hit area of a touch control (UI units)
+        float slop          = 12.0f;  // movement before a press becomes a drag (UI units)
+        float longPressTime = 0.5f;   // seconds
+        bool  haptics       = true;   // vibration feedback on presses (Android)
+    } touch;
+
+    struct {
+        float referenceHeight = 720.0f;  // UI units across the screen height
+        int   fontBaseSize    = 64;      // px size the font atlas is rasterised at
+    } layout;
 };
 
 }  // namespace Zhenzhu

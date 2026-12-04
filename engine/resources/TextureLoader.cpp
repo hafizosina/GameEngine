@@ -1,11 +1,11 @@
 #include "resources/TextureLoader.hpp"
 #include "utils/Logger.hpp"
-#include <filesystem>
+#include "platform/FileSystem.hpp"
 
 namespace Zhenzhu {
 
 Texture2D TextureLoader::Load(const std::string& path) {
-    if (!std::filesystem::exists(path)) {
+    if (!FileSystem::Exists(path)) {
         LOG_ERROR("TextureLoader: file not found: " + path);
         return FallbackTexture();
     }

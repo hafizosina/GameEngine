@@ -27,6 +27,7 @@ public:
             entry.type = parseType(item.value("type", "DATA"));
             entry.realPath = fixPath(item.value("real", ""));
             entry.placeholderPath = fixPath(item.value("placeholder", ""));
+            entry.filter = item.value("filter", "");
             entry.status = AssetStatus::MISSING;
 
             if (!entry.id.empty()) {

@@ -1,4 +1,5 @@
 #include "ui/style/UITheme.hpp"
+#include "platform/AndroidBridge.hpp"
 #include "resources/ResourceManager.hpp"
 #include "utils/Logger.hpp"
 
@@ -6,7 +7,8 @@ namespace Zhenzhu {
 
 void UITheme::Init(const ThemeDB* db, ResourceManager* rm) {
     m_DB   = db;
-    m_Font = rm->LoadFont(db->typography.fontId);
+    m_Font = rm->LoadFont(db->typography.fontId, db->layout.fontBaseSize);
+    AndroidBridge::SetHapticsEnabled(db->touch.haptics);
     LOG_INFO("UITheme initialized — font: " + db->typography.fontId);
 }
 
@@ -33,5 +35,10 @@ float UITheme::PanelPad()     const { return m_DB->shape.panelPad;     }
 
 float UITheme::HoverScale()    const { return m_DB->anim.buttonHoverScale;   }
 float UITheme::TransitionDur() const { return m_DB->anim.transitionDuration; }
+
+float UITheme::TouchMinSize()    const { return m_DB->touch.minSize;        }
+float UITheme::TouchSlop()       const { return m_DB->touch.slop;           }
+float UITheme::LongPressTime()   const { return m_DB->touch.longPressTime;  }
+float UITheme::ReferenceHeight() const { return m_DB->layout.referenceHeight; }
 
 } // namespace Zhenzhu

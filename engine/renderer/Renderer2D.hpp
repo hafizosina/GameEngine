@@ -3,6 +3,7 @@
 #include "utils/Math2D.hpp"
 #include <raylib.h>
 #include <string>
+#include <vector>
 
 namespace Zhenzhu {
 
@@ -19,8 +20,34 @@ public:
     int   GetGameWidth()  const { return m_GameW; }
     int   GetGameHeight() const { return m_GameH; }
 
-    void Begin();  // renders into game-resolution RenderTexture
-    void End();    // composites RenderTexture centered on screen, black bars
+    // Frame:  Begin() → world drawing → End() → BeginUI() → UI → EndUI() → Present()
+    void Begin();    // renders into game-resolution RenderTexture
+    void End();      // composites RenderTexture centered on screen, black bars (frame stays open)
+    void Present();  // ends the frame (swap buffers, poll input)
+
+    // UI pass: draws straight to the screen at native resolution. Coordinates are UI units;
+    // one unit = uiScale device pixels. Must be called between End() and Present().
+    void  BeginUI(float uiScale);
+    void  EndUI();
+    float GetUIScale() const { return m_UIScale; }
+    bool  InUI()       const { return m_InUI; }
+
+    // Scissor clipping in the current space (UI units inside BeginUI). Nestable; the rect goes
+    // through the current transform (PushTransform).
+    void PushClip(Rect rect);
+    void PopClip();
+
+    // Opacity: every colour drawn until the matching Pop is multiplied by `alpha` (nested
+    // pushes multiply). Used for fades.
+    void  PushAlpha(float alpha);
+    void  PopAlpha();
+    float CurrentAlpha() const;
+
+    // Visual transform for what follows: scale around `pivot`, then move by `offset` (current
+    // space units). Nestable. Hit-testing is unaffected: it is purely visual.
+    void PushTransform(Vec2 offset, float scale, Vec2 pivot);
+    void PopTransform();
+    Vec2 TransformPoint(Vec2 p) const;   // current space → space before all pushes
     void BeginCamera(const ::Camera2D& cam); // BeginMode2D
     void EndCamera();                      // EndMode2D
 
@@ -34,6 +61,21 @@ public:
     void DrawTextureNPatch(Texture2D tex, NPatchInfo patch, Rect dest,
                            Vec2 origin = {0, 0}, float rotation = 0.f,
                            Color4 tint = {255, 255, 255, 255});
+    // Nine-slice: corners keep their shape, edges stretch along one axis, the centre fills.
+    // `left/top/right/bottom` are the slice lines in texture pixels (any can differ);
+    // `scale` = drawn size of one texture pixel of the border (UI units in the UI pass).
+    // If `dest` is smaller than the borders, the borders shrink proportionally (no overlap).
+    // `tiled`: edges and centre repeat at their texture size × scale instead of stretching.
+    void DrawNineSlice(Texture2D tex, float left, float top, float right, float bottom,
+                       Rect dest, float scale = 1.f, Color4 tint = {255, 255, 255, 255},
+                       bool fillCenter = true, bool tiled = false);
+    // Repeats the `src` part of a texture over `dest` in tiles of tileW × tileH; the last row
+    // and column are cut (not squashed). Capped at kMaxTiles draws.
+    // Draws the `src` part of a texture stretched into `dest`.
+    void DrawTextureRegion(Texture2D tex, Rect src, Rect dest, Color4 tint = {255, 255, 255, 255});
+    void DrawTextureTiled(Texture2D tex, Rect src, Rect dest, float tileW, float tileH,
+                          Color4 tint = {255, 255, 255, 255});
+    static constexpr int kMaxTiles = 4096;
     void DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos, Vec2 origin,
                       float rotation, float scale,
                       Color4 tint = {255, 255, 255, 255});
@@ -49,6 +91,18 @@ public:
     void DrawCircle(Vec2 center, float radius, Color4 color);
     void DrawCircleLines(Vec2 center, float radius, float thick, Color4 color);
     void DrawLine(Vec2 start, Vec2 end, float thick, Color4 color);
+    void DrawRectRounded(Rect rect, float radius, Color4 color);
+    void DrawRectRoundedLines(Rect rect, float radius, float thick, Color4 color);
+    // Angles in degrees, raylib convention: 0 = +x (right), increasing clockwise on screen.
+    void DrawRing(Vec2 center, float innerRadius, float outerRadius,
+                  float startDeg, float endDeg, Color4 color);
+    void DrawCircleSector(Vec2 center, float radius, float startDeg, float endDeg, Color4 color);
+    void DrawTriangle(Vec2 a, Vec2 b, Vec2 c, Color4 color);   // counter-clockwise order
+
+    Vec2 MeasureText(Font font, const std::string& text, float size, float spacing) const;
+    // alignX / alignY: 0 = left/top, 0.5 = centre, 1 = right/bottom of box
+    void DrawTextAligned(Font font, const std::string& text, Rect box, float size,
+                         float spacing, Color4 color, float alignX = 0.5f, float alignY = 0.5f);
 
 private:
     Color4          m_ClearColor{20, 20, 25, 255};
@@ -58,6 +112,13 @@ private:
     float           m_OffsetX    = 0.f;
     float           m_OffsetY    = 0.f;
     float           m_Scale      = 1.f;
+
+    float             m_UIScale  = 1.f;
+    bool              m_InUI     = false;
+    std::vector<Rect> m_ClipStack;   // device pixels
+    std::vector<float> m_AlphaStack;
+    struct Affine { float k = 1.f; Vec2 t = {}; };   // p' = k * p + t
+    std::vector<Affine> m_XformStack;
 };
 
 } // namespace Zhenzhu

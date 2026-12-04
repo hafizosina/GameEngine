@@ -14,6 +14,9 @@
 #include "tilemap/DualGridAutotiler.hpp"
 #include "assets/AssetIDs.hpp"
 #include "assets/TerrainIDs.hpp"
+#include "platform/Platform.hpp"
+#include "ui/UISystem.hpp"
+#include "ui/widgets/UIJoystick.hpp"
 #include <random>
 #include <cmath>
 #include <vector>
@@ -46,6 +49,20 @@ void GameplayScene::OnEnter()
     float hh = renderer->GetGameHeight() * 0.5f;
     auto& pTrans = m_Registry.Get<Transform2D>(m_Player);
     m_Camera.Init(pTrans.position, {hw, hh}, 1.f);
+
+    BuildHud();
+}
+
+void GameplayScene::BuildHud()
+{
+    // Floating move stick over the left half of the screen. It publishes the "move" virtual
+    // axis, which the move_* actions read through their "joystick_*" touch bindings.
+    // Desktop has a keyboard, so the HUD is only shown on touch devices.
+    auto* stick = m_Hud.Add<UIJoystick>();
+    stick->name = "move_stick";
+    stick->SetAnchors({0.f, 0.f}, {0.5f, 1.f}, {0.f, 0.f});
+    stick->idlePosition = {0.3f, 0.7f};
+    m_Hud.visible = Platform::IsAndroid;
 }
 
 void GameplayScene::OnExit()
@@ -55,10 +72,18 @@ void GameplayScene::OnExit()
     for (auto e : m_Registry.View<IsBullet>()) toDestroy.push_back(e);
     for (auto e : toDestroy) if (m_Registry.IsValid(e)) m_Registry.Destroy(e);
     m_PoolManager.Clear();
+    m_Hud.RemoveAllChildren();
 }
 
 void GameplayScene::Update(float dt)
 {
+    // HUD first: the joystick writes the move axis the player systems read below.
+    if (m_Hud.visible) {
+        auto ctx = ServiceLocator::Get<UISystem>()->MakeContext(
+            ServiceLocator::Get<Renderer2D>(), ServiceLocator::Get<InputManager>());
+        m_Hud.Update(ctx, dt);
+    }
+
     // 0. Camera + player aim
     if (m_Registry.IsValid(m_Player)) {
         auto* renderer = ServiceLocator::Get<Renderer2D>();
@@ -225,6 +250,14 @@ void GameplayScene::SetupTilemap()
     DualGridAutotiler::Bake(ground, m_TileMap.terrainRegistry, {-50, -50, 100, 100});
 
     LOG_INFO("Tilemap ground layer baked (100x100)");
+}
+
+void GameplayScene::RenderUI()
+{
+    if (!m_Hud.visible) return;
+    auto ctx = ServiceLocator::Get<UISystem>()->MakeContext(
+        ServiceLocator::Get<Renderer2D>(), ServiceLocator::Get<InputManager>());
+    m_Hud.Render(ctx);
 }
 
 }  // namespace Zhenzhu

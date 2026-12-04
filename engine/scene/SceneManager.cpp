@@ -30,7 +30,15 @@ void SceneManager::Update(float dt) {
 void SceneManager::Render() {
     for (auto& scene : m_Stack)
         scene->Render();
+}
 
+void SceneManager::RenderUI() {
+    for (auto& scene : m_Stack)
+        scene->RenderUI();
+}
+
+void SceneManager::RenderTransition() {
+    // Drawn over both the world and the UI, in screen pixels.
     if (m_Transition)
         m_Transition->Render();
 }

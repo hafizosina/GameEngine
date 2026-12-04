@@ -14,6 +14,7 @@ void Application::Init(const std::string& gameRoot) {
 
     // ── Phase 1: Data first ──────────────────────────
     m_Data.Init(gameRoot);
+    m_Text.Init(gameRoot, m_Data.settings.gameplay.language);
 
     // ── Window reads from SettingsDB ─────────────────
     auto& s = m_Data.settings;
@@ -54,6 +55,7 @@ void Application::Init(const std::string& gameRoot) {
     ServiceLocator::Register(&m_Audio);
     ServiceLocator::Register(&m_SceneManager);
     ServiceLocator::Register(&m_UI);
+    ServiceLocator::Register(&m_Text);
 
     s_Running = true;
 
@@ -82,6 +84,7 @@ void Application::Run() {
         // Timer is ticked above even while backgrounded to prevent a huge dt spike on resume.
         bool focused = IsWindowFocused();
         if (wasFocused && !focused) {
+            m_Input.Pointers().CancelAll();   // fingers down when the app left are gone
             m_SceneManager.PauseTop();
             m_Audio.PauseMusic();
             LOG_INFO("App backgrounded — scene paused, music suspended");
@@ -110,6 +113,7 @@ void Application::Run() {
 void Application::Shutdown() {
     LOG_INFO("Shutting down...");
     m_SceneManager.Shutdown();
+    m_Input.Shutdown();
     m_Audio.Shutdown();
     m_UI.Shutdown();
     m_Resources.Clear();
@@ -125,6 +129,7 @@ void Application::Quit() {
 }
 
 void Application::ProcessInput() {
+    m_UI.BeginFrame(m_Input, m_Window);   // UI scale first: pointer positions depend on it
     m_Input.Update();
 
 #ifdef PLATFORM_ANDROID
@@ -152,7 +157,7 @@ void Application::ProcessInput() {
 #else
     // Android: 3-finger tap cycles overlays: none → colliders → assets → profiler → none.
     {
-        bool threeDown = (GetTouchPointCount() >= 3);
+        bool threeDown = (m_Input.Pointers().DownCount() >= 3);
         if (threeDown && !m_ThreeFingerWasDown) {
             if      (!m_ShowColliders && !m_ShowAssets && !m_ShowProfiler) {
                 m_ShowColliders = true;
@@ -194,7 +199,6 @@ void Application::Render() {
     m_Renderer.Begin();
 
         m_SceneManager.Render();
-        m_Input.RenderOverlays(m_Renderer);
 
 #ifdef ENGINE_DEBUG
         if (m_Data.settings.gameplay.showFPS)
@@ -210,6 +214,14 @@ void Application::Render() {
 #endif
 
     m_Renderer.End();
+
+    // UI pass — native resolution, UI units.
+    m_Renderer.BeginUI(m_UI.GetScale());
+        m_SceneManager.RenderUI();
+    m_Renderer.EndUI();
+
+    m_SceneManager.RenderTransition();
+    m_Renderer.Present();
 }
 
 } // namespace Zhenzhu

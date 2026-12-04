@@ -12,7 +12,8 @@ public:
     virtual void OnPause()        {}
     virtual void OnResume()       {}
     virtual void Update(float dt) = 0;
-    virtual void Render()         = 0;
+    virtual void Render()         = 0;   // game world, inside the letterboxed game view
+    virtual void RenderUI()       {}      // UI pass: native resolution, UI units (UICanvas::Render)
 
     // Android back button. Return true if handled (suppresses default quit).
     // Default: not handled → Application will call Quit().

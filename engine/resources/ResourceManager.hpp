@@ -18,7 +18,8 @@ public:
 
     // Sync Load (blocks main thread)
     Texture2D LoadTexture(const std::string& id);
-    Font LoadFont(const std::string& id);
+    // size: px the glyph atlas is rasterised at (first load of an id wins; cached by id).
+    Font LoadFont(const std::string& id, int size = 64);
     Sound LoadSound(const std::string& id);
     Music LoadMusic(const std::string& id);
     Json LoadData(const std::string& id);
@@ -33,6 +34,7 @@ public:
     void GetCacheStats() const;
 
 private:
+    void ApplyFilter(const std::string& id, Texture2D& texture);
     AssetTracker* m_Tracker{nullptr};
     AsyncManager* m_Async{nullptr};
 

@@ -6,46 +6,25 @@
 namespace Zhenzhu {
 
 UIPanel::UIPanel() {
-    name = "Panel";
-}
-
-void UIPanel::Update(const UIContext& ctx, float dt) {
-    if (!visible || !enabled) return;
-
-    if (useLayout) {
-        layout.Apply(m_ScreenRect, m_Children);
-        // Children need their layout updated after their position is set by flex
-        for (auto& child : m_Children)
-            child->Layout(m_ScreenRect);
-    }
-
-    UINode::Update(ctx, dt);
+    name        = "Panel";
+    blocksInput = true;
 }
 
 void UIPanel::Render(const UIContext& ctx) {
     if (!visible) return;
+    float radius = (cornerRadius >= 0.f) ? cornerRadius : (ctx.theme ? ctx.theme->CornerRadius() : 0.f);
 
-    // Draw background
-    if (!backgroundTexture.empty()) {
-        Texture2D tex = ctx.resources->LoadTexture(backgroundTexture);
-        // Use 9-patch for panels
-        NPatchInfo patch;
-        patch.source = { 0.f, 0.f, (float)tex.width, (float)tex.height };
-        patch.left   = 32;
-        patch.top    = 32;
-        patch.right  = 32;
-        patch.bottom = 32;
-        patch.layout = NPATCH_NINE_PATCH;
-        
-        ctx.renderer->DrawTextureNPatch(tex, patch, m_ScreenRect);
-    } else {
-        Color4 bg = (backgroundColor.a > 0) ? backgroundColor : ctx.theme->Surface();
-        ctx.renderer->DrawRect(m_ScreenRect, bg);
+    if (drawBackground) {
+        bool textured = ctx.resources && !backgroundTexture.empty()
+                     && fill.Draw(*ctx.renderer, *ctx.resources, backgroundTexture, m_ScreenRect);
+        if (!textured) {
+            Color4 bg = (backgroundColor.a > 0) ? backgroundColor
+                                                : (ctx.theme ? ctx.theme->Surface() : Color4{45, 45, 52, 255});
+            ctx.renderer->DrawRectRounded(m_ScreenRect, radius, bg);
+        }
     }
-
-    if (drawBorder) {
-        ctx.renderer->DrawRectLines(m_ScreenRect, borderThick, borderColor);
-    }
+    if (drawBorder)
+        ctx.renderer->DrawRectRoundedLines(m_ScreenRect, radius, borderThick, borderColor);
 
     UINode::Render(ctx);
 }

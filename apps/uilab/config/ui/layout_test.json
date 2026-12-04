@@ -1,0 +1,279 @@
+{
+    "type": "node",
+    "name": "layout_root",
+    "stretch": true,
+    "layout": {
+        "direction": "column",
+        "spacing": 14,
+        "align": "stretch"
+    },
+    "children": [
+        {
+            "type": "panel",
+            "name": "toolbar",
+            "size": [
+                0,
+                84
+            ],
+            "layout": {
+                "direction": "row",
+                "spacing": 12,
+                "padding": 12,
+                "align": "center"
+            },
+            "children": [
+                {
+                    "type": "button",
+                    "name": "tb_back",
+                    "label": "Back",
+                    "size": [
+                        120,
+                        60
+                    ]
+                },
+                {
+                    "type": "label",
+                    "text": "Toolbar (row, grow spacer)",
+                    "grow": 1,
+                    "alignX": 0.5
+                },
+                {
+                    "type": "button",
+                    "name": "tb_menu",
+                    "label": "Menu",
+                    "size": [
+                        120,
+                        60
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "node",
+            "grow": 1,
+            "layout": {
+                "direction": "row",
+                "spacing": 14,
+                "align": "stretch"
+            },
+            "children": [
+                {
+                    "type": "panel",
+                    "name": "sidebar",
+                    "size": [
+                        220,
+                        0
+                    ],
+                    "layout": {
+                        "direction": "column",
+                        "spacing": 10,
+                        "padding": 12,
+                        "align": "stretch"
+                    },
+                    "children": [
+                        {
+                            "type": "label",
+                            "text": "Column",
+                            "fontSize": 22
+                        },
+                        {
+                            "type": "button",
+                            "label": "One",
+                            "size": [
+                                0,
+                                60
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "Two",
+                            "size": [
+                                0,
+                                60
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "Three",
+                            "size": [
+                                0,
+                                60
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "panel",
+                    "name": "grid",
+                    "grow": 1,
+                    "layout": {
+                        "direction": "row",
+                        "spacing": 10,
+                        "padding": 12,
+                        "wrap": true,
+                        "justify": "center"
+                    },
+                    "children": [
+                        {
+                            "type": "button",
+                            "label": "A",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "B",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "C",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "D",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "E",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "F",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "G",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "label": "H",
+                            "size": [
+                                100,
+                                72
+                            ]
+                        },
+                        {
+                            "type": "label",
+                            "text": "Row with wrap: tiles flow to new lines when the panel is narrow.",
+                            "wrap": true,
+                            "size": [
+                                400,
+                                0
+                            ],
+                            "color": "#9aa3b2"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "panel",
+            "name": "anchors",
+            "size": [
+                0,
+                96
+            ],
+            "color": "#1b1e26",
+            "children": [
+                {
+                    "type": "node",
+                    "name": "anchor_demo",
+                    "anchorMin": [
+                        0,
+                        0
+                    ],
+                    "anchorMax": [
+                        0.5,
+                        1
+                    ],
+                    "pivot": [
+                        0,
+                        0
+                    ],
+                    "children": [
+                        {
+                            "type": "label",
+                            "text": "top-left",
+                            "anchor": "top_left",
+                            "position": [
+                                10,
+                                6
+                            ]
+                        },
+                        {
+                            "type": "label",
+                            "text": "center",
+                            "anchor": "center"
+                        },
+                        {
+                            "type": "label",
+                            "text": "bottom-right",
+                            "anchor": "bottom_right",
+                            "position": [
+                                -10,
+                                -6
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "panel",
+                    "name": "right_half",
+                    "color": "#3d7bd955",
+                    "anchorMin": [
+                        0.5,
+                        0
+                    ],
+                    "anchorMax": [
+                        1,
+                        1
+                    ],
+                    "pivot": [
+                        0,
+                        0
+                    ],
+                    "margin": [
+                        8,
+                        8,
+                        8,
+                        8
+                    ],
+                    "blocksInput": false,
+                    "children": [
+                        {
+                            "type": "label",
+                            "text": "right half (anchors 0.5 → 1)",
+                            "anchor": "center"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

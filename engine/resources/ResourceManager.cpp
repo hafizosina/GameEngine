@@ -9,6 +9,21 @@ void ResourceManager::Init(AssetTracker* tracker, AsyncManager* async) {
     m_Async = async;
 }
 
+// Pixel art keeps raylib's default point filter. UI skins and pictures that are drawn scaled set
+// "filter": "bilinear" (or "trilinear" when they are often drawn much smaller) in assets.json.
+void ResourceManager::ApplyFilter(const std::string& id, Texture2D& texture) {
+    std::string f = m_Tracker ? m_Tracker->GetFilter(id) : "";
+    if (f.empty() || f == "point") return;
+    if (f == "bilinear") {
+        SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+    } else if (f == "trilinear") {
+        GenTextureMipmaps(&texture);
+        SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR);
+    } else {
+        LOG_WARN("ResourceManager: unknown filter '" + f + "' for " + id);
+    }
+}
+
 Texture2D ResourceManager::LoadTexture(const std::string& id) {
     auto it = m_TextureCache.find(id);
     if (it != m_TextureCache.end()) return it->second;
@@ -20,17 +35,18 @@ Texture2D ResourceManager::LoadTexture(const std::string& id) {
     }
 
     Texture2D texture = m_TextureLoader.Load(path);
+    ApplyFilter(id, texture);
     m_TextureCache[id] = texture;
     LOG_DEBUG("ResourceManager: cached texture " + id);
     return texture;
 }
 
-Font ResourceManager::LoadFont(const std::string& id) {
+Font ResourceManager::LoadFont(const std::string& id, int size) {
     auto it = m_FontCache.find(id);
     if (it != m_FontCache.end()) return it->second;
 
     std::string path = m_Tracker->Resolve(id);
-    Font font = m_FontLoader.Load(path, 32); // default size 32
+    Font font = m_FontLoader.Load(path, size);
     m_FontCache[id] = font;
     return font;
 }
@@ -117,6 +133,7 @@ void ResourceManager::LoadTextureAsync(const std::string& id, std::function<void
         Image img = LoadImageFromMemory(bytes.ext.c_str(), bytes.data.data(), bytes.data.size());
         Texture2D texture = LoadTextureFromImage(img);
         UnloadImage(img);
+        ApplyFilter(id, texture);
 
         m_TextureCache[id] = texture;
         LOG_DEBUG("ResourceManager: async loaded and cached texture " + id);

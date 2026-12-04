@@ -1,3 +1,4 @@
+#include "platform/FileSystem.hpp"
 #include "dev/SoundComposer.hpp"
 #include "utils/Logger.hpp"
 #include <raylib.h>
@@ -42,7 +43,7 @@ bool SoundComposer::BakePlaceholder(const std::string& assetId, const std::strin
     wave.channels   = 1;
     wave.data       = samples.data();
 
-    bool ok = ExportWave(wave, outputPath.c_str());
+    bool ok = ExportWave(wave, FileSystem::RaylibPath(outputPath).c_str());
 
     if (ok) LOG_INFO("Composed: " + outputPath);
     else    LOG_ERROR("Failed to compose: " + outputPath);
@@ -94,7 +95,7 @@ bool SoundComposer::BakeHoverSound(const std::string& assetId, const std::string
     wave.channels   = 1;
     wave.data       = samples.data();
 
-    bool ok = ExportWave(wave, outputPath.c_str());
+    bool ok = ExportWave(wave, FileSystem::RaylibPath(outputPath).c_str());
     if (ok) LOG_INFO("Composed: " + outputPath);
     return ok;
 }

@@ -17,6 +17,18 @@ else:
 # Target platform  —  scons platform=android  to cross-compile for Android
 platform = ARGUMENTS.get('platform', 'linux')
 
+# Application  —  scons app=uilab  builds the UI test app instead of the game
+APPS = {
+    #  name      sources            Linux executable   Android jniLibs dir
+    'game':  {'src': 'game/src',       'exe': 'build/MyGame', 'jni': 'android/jni/game'},
+    'uilab': {'src': 'apps/uilab/src', 'exe': 'build/UILab',  'jni': 'android/jni/uilab'},
+}
+app = ARGUMENTS.get('app', 'game')
+if app not in APPS:
+    print('  ERROR: unknown app=' + app + ' (choose: ' + ', '.join(sorted(APPS)) + ')')
+    Exit(1)
+APP = APPS[app]
+
 def find_ndk():
     """ANDROID_NDK_HOME if set, else the newest NDK under the Android SDK."""
     ndk = os.environ.get('ANDROID_NDK_HOME')
@@ -60,6 +72,8 @@ if platform == 'android':
     )
     env.Append(CPPDEFINES=['PLATFORM_ANDROID'])
     env.Append(CXXFLAGS=['-fPIC'])
+    # android_native_app_glue.h — input hook (PointerTracker) and JNI bridge (AndroidBridge)
+    env.Append(CPPPATH=[NDK + '/sources/android/native_app_glue'])
 
     # spdlog 1.13 bundles fmt 9, whose consteval format-string checking does not compile
     # under the clang the NDK ships (clang 21 in NDK 30): "call to consteval function ...
@@ -92,10 +106,10 @@ if platform == 'android':
         print('           The APK will build but crash on launch.')
         LIBCXX = None
 
-# Include directories
+# Include directories (the app's own src dir comes second: "scenes/...", "assets/...")
 env.Append(CPPPATH=[
     'engine',
-    'game/src',
+    APP['src'],
     '.',
     'vendor/nlohmann_json/single_include',
     'vendor/entt/src',
@@ -120,42 +134,33 @@ if platform == 'linux':
         env.Append(LIBS=['GL', 'm', 'pthread', 'dl', 'rt', 'X11'])
 
 # ── Build Setup ──────────────────────────────────
-# Redirect all compiled objects to build/ directory
-env.VariantDir('build/engine', 'engine', duplicate=0)
-env.VariantDir('build/game/src', 'game/src', duplicate=0)
+# Objects go to build/<platform>/ so switching platform=linux/android doesn't rebuild everything.
+OBJ = 'build/' + platform
+env.VariantDir(OBJ + '/engine', 'engine', duplicate=0)
+env.VariantDir(OBJ + '/' + app, APP['src'], duplicate=0)
 
-engine_src = (
-    Glob('build/engine/core/*.cpp') +
-    Glob('build/engine/platform/*.cpp') +
-    Glob('build/engine/utils/*.cpp') +
-    Glob('build/engine/async/*.cpp') +
-    Glob('build/engine/resources/*.cpp') +
-    Glob('build/engine/assets/*.cpp') +
-    Glob('build/engine/renderer/*.cpp') +
-    Glob('build/engine/input/*.cpp') +
-    Glob('build/engine/physics/*.cpp') +
-    Glob('build/engine/scene/*.cpp') +
-    Glob('build/engine/scene/transitions/*.cpp') +
-    Glob('build/engine/audio/*.cpp') +
-    Glob('build/engine/ui/*.cpp') +
-    Glob('build/engine/ui/core/*.cpp') +
-    Glob('build/engine/ui/style/*.cpp') +
-    Glob('build/engine/ui/layout/*.cpp') +
-    Glob('build/engine/ui/animation/*.cpp') +
-    Glob('build/engine/ui/widgets/*.cpp')
-)
-game_src   = Glob('build/game/src/*.cpp') + Glob('build/game/src/*/*.cpp')
+ENGINE_DIRS = [
+    'core', 'platform', 'utils', 'async', 'resources', 'assets', 'renderer', 'input',
+    'physics', 'scene', 'scene/transitions', 'audio',
+    'ui', 'ui/core', 'ui/style', 'ui/layout', 'ui/animation', 'ui/widgets', 'ui/screens', 'text',
+]
+engine_src = []
+for d in ENGINE_DIRS:
+    engine_src += Glob(OBJ + '/engine/' + d + '/*.cpp')
+app_src = Glob(OBJ + '/' + app + '/*.cpp') + Glob(OBJ + '/' + app + '/*/*.cpp')
 
 if platform == 'android':
     # Android: all sources compiled directly into one .so (NativeActivity loads it).
     # No intermediate static lib — avoids double-compilation and linking complexity.
-    game = env.SharedLibrary('android/jni/arm64-v8a/libgame', engine_src + game_src)
+    # Each app gets its own jniLibs dir; gradle picks it per product flavor.
+    jni_dir = APP['jni'] + '/arm64-v8a'
+    target = env.SharedLibrary(jni_dir + '/libgame', engine_src + app_src)
     if LIBCXX:
-        game = game + env.Install('android/jni/arm64-v8a', LIBCXX)
+        target = target + env.Install(jni_dir, LIBCXX)
 else:
-    # Linux: build engine as a static lib, then link into the game executable.
+    # Linux: build engine as a static lib, then link into the app executable.
     engine_lib = env.StaticLibrary('build/zhenzhu-engine', engine_src)
     env.Prepend(LIBS=['zhenzhu-engine'])
-    game = env.Program('build/MyGame', game_src)
+    target = env.Program(APP['exe'], app_src)
 
-Default(game)
+Default(target)

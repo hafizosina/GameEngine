@@ -48,7 +48,8 @@ android/gradlew.bat
 android/gradle/wrapper/gradle-wrapper.jar
 android/build/
 android/.gradle/
-android/jni/arm64-v8a/libgame.so
+android/jni/*/arm64-v8a/*.so
+android/jni/arm64-v8a/
 
 # Android vendor libs (built by scripts/build-deps-android.sh)
 vendor/raylib/android/

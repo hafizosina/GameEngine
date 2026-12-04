@@ -12,7 +12,9 @@ public:
     void Init();
     void Shutdown();
     void Update(float dt);
-    void Render();
+    void Render();            // world pass of every stacked scene
+    void RenderUI();          // UI pass of every stacked scene
+    void RenderTransition();  // screen-space, after the UI
 
     void Switch(std::unique_ptr<Scene>           next,
                 std::unique_ptr<SceneTransition> t = nullptr);

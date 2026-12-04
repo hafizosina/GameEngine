@@ -1,11 +1,11 @@
 #include "resources/MusicLoader.hpp"
 #include "utils/Logger.hpp"
-#include <filesystem>
+#include "platform/FileSystem.hpp"
 
 namespace Zhenzhu {
 
 Music MusicLoader::Load(const std::string& path) {
-    if (!std::filesystem::exists(path)) {
+    if (!FileSystem::Exists(path)) {
         LOG_WARN("MusicLoader: not found: " + path);
         return FallbackMusic();
     }

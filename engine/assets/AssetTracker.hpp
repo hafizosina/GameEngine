@@ -18,6 +18,7 @@ public:
 
     std::string Resolve(const std::string& id);
     AssetStatus GetStatus(const std::string& id);
+    std::string GetFilter(const std::string& id) const;   // texture filter from assets.json
 
     std::vector<AssetEntry> GetAllPlaceholders() const;
     std::vector<AssetEntry> GetAllMissing() const;

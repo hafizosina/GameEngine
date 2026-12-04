@@ -10,7 +10,9 @@ public:
     void OnEnter()  override;
     void OnExit()   override;
     void Update(float dt) override;
-    void Render() override;
+    void Render() override {}
+    void RenderUI() override;
+    bool HandleBack() override { return m_Canvas.HandleBack(); }   // popups first; else quit
     // No ECS registry — this scene is UI-only, no game entities.
     Registry* GetRegistry() override { return nullptr; }
 

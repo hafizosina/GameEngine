@@ -1,3 +1,4 @@
+#include "platform/FileSystem.hpp"
 #include <cmath>
 #include "dev/TextureBaker.hpp"
 #include "utils/Logger.hpp"
@@ -64,7 +65,7 @@ bool TextureBaker::BakePlaceholder(const std::string& assetId, const std::string
     Image img = GenImageChecked(64, 64, 8, 8, color, DARKGRAY);
     ImageDrawRectangleLines(&img, {0, 0, 64, 64}, 2, WHITE);
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
 
     if (ok)
@@ -123,7 +124,7 @@ bool TextureBaker::BakeWoodenButton(const std::string& assetId, const std::strin
         ImageDrawRectangle(&img, borderThick, borderThick, 2, height - 2 * borderThick, highlight);
     }
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
 
     if (ok)
@@ -160,7 +161,7 @@ bool TextureBaker::BakeParchmentPanel(const std::string& assetId, const std::str
     ImageDrawRectangleLines(&img, {0, 0, (float)width, (float)height}, 4, borderColor);
     ImageDrawRectangleLines(&img, {4, 4, (float)width - 8, (float)height - 8}, 1, spotsColor);
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
 
     if (ok)
@@ -230,7 +231,7 @@ bool TextureBaker::BakePlayer(const std::string& assetId, const std::string& out
     ImageDrawRectangle(&img, 52, 36, 3, 6, hilt);         // Handle
     ImageDrawRectangle(&img, 52, 10, 3, 2, {255,255,255,150}); // Tip highlight
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
     return ok;
 }
@@ -250,7 +251,7 @@ bool TextureBaker::BakeEnemy(const std::string& assetId, const std::string& outp
     ImageDrawRectangle(&img, 12, 4, 8, 8, MAROON);
     ImageDrawRectangle(&img, 44, 4, 8, 8, MAROON);
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
     return ok;
 }
@@ -265,7 +266,7 @@ bool TextureBaker::BakeBullet(const std::string& assetId, const std::string& out
     ImageDrawCircle(&img, 16, 16, 8, YELLOW);
     ImageDrawCircle(&img, 16, 16, 3, WHITE);
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
     return ok;
 }
@@ -339,7 +340,7 @@ bool TextureBaker::BakeWoodenWall(const std::string& assetId, const std::string&
     ImageDrawRectangle(&img, 0, 0,     2, H,     border); // left
     ImageDrawRectangle(&img, W - 2, 0, 2, H,     border); // right
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
 
     if (ok)  LOG_INFO("Baked: " + outputPath);
@@ -458,7 +459,7 @@ bool TextureBaker::BakeAutotileSheet(const std::string& assetId, const std::stri
         }
     }
 
-    bool ok = ExportImage(img, outputPath.c_str());
+    bool ok = ExportImage(img, FileSystem::RaylibPath(outputPath).c_str());
     UnloadImage(img);
     return ok;
 }

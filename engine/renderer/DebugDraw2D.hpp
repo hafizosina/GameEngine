@@ -7,11 +7,14 @@
 #include "ecs/components/Collider2D.hpp"
 #include "ecs/components/Sensor.hpp"
 #include "assets/AssetTracker.hpp"
-#include "utils/FrameProfiler.hpp"
 #include <string>
 #endif
+#include "utils/FrameProfiler.hpp"   // has its own no-op release definition
 
 namespace Zhenzhu {
+
+class Registry;       // release stubs below only take references
+class AssetTracker;
 
 class DebugDraw2D {
 public:

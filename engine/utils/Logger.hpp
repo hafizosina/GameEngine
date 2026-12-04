@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 // Thin wrapper over spdlog
 // All engine code uses these macros, never spdlog directly
@@ -15,6 +16,9 @@ public:
     static void Warn (const std::string& msg);
     static void Error(const std::string& msg);
     static void Debug(const std::string& msg); // stripped in release
+
+    // The most recent warnings and errors (up to 200), oldest first.
+    static std::vector<std::string> Recent();
 };
 
 } // namespace Zhenzhu

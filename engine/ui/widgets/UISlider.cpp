@@ -1,83 +1,78 @@
 #include "ui/widgets/UISlider.hpp"
 #include "ui/style/UITheme.hpp"
-#include "input/InputManager.hpp"
-#include <raylib.h>
+#include "renderer/Renderer2D.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace Zhenzhu {
 
 UISlider::UISlider(float min, float max) : minVal(min), maxVal(max), value(min) {
-    name = "Slider";
-    size = { 200.f, 20.f };
+    name         = "Slider";
+    size         = { 240.f, 32.f };
+    interactable = true;
 }
 
-void UISlider::Update(const UIContext& ctx, float dt) {
-    if (!visible || !enabled) return;
+bool UISlider::HitTest(Vec2 p, const UIContext& ctx) const {
+    // Thin visual, finger-sized hit area.
+    float minH = ctx.theme ? ctx.theme->TouchMinSize() : 0.f;
+    float h    = std::max(m_ScreenRect.h, minH);
+    Rect  r    = { m_ScreenRect.x - h * 0.25f, m_ScreenRect.y + (m_ScreenRect.h - h) * 0.5f,
+                   m_ScreenRect.w + h * 0.5f, h };
+    return Math2D::PointInRect(p, r);
+}
 
-    // On touch: any finger in the rect starts dragging; first finger tracks position.
-    // On desktop: use mouse.
-    Vec2 mouse   = ctx.touchPoints.empty() ? ctx.mouseGame : ctx.touchPoints[0];
-    bool down    = ctx.touchPoints.empty()
-        ? ctx.input->GetMouse().IsButtonDown(MOUSE_BUTTON_LEFT)
-        : (GetTouchPointCount() > 0);
-    bool pressed = ctx.touchPoints.empty()
-        ? ctx.input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT)
-        : false; // touch start detected via hover + !m_Dragging below
-
-    // Touch: begin drag when a touch point enters the rect and dragging hasn't started.
-    if (!ctx.touchPoints.empty() && !m_Dragging) {
-        for (const Vec2& pt : ctx.touchPoints)
-            if (Math2D::PointInRect(pt, m_ScreenRect)) { m_Dragging = true; break; }
+void UISlider::SetFromPos(Vec2 p, const UIContext& ctx) {
+    float t = (m_ScreenRect.w > 0.f) ? (p.x - m_ScreenRect.x) / m_ScreenRect.w : 0.f;
+    t = std::clamp(t, 0.f, 1.f);
+    float v = minVal + t * (maxVal - minVal);
+    if (step > 0.f) v = minVal + std::round((v - minVal) / step) * step;
+    v = std::clamp(v, std::min(minVal, maxVal), std::max(minVal, maxVal));
+    if (std::abs(v - value) > 1e-5f) {
+        value = v;
+        if (onChange) ctx.Post([cb = onChange, v] { cb(v); });
     }
+}
 
-    if (pressed && Math2D::PointInRect(mouse, m_ScreenRect)) {
-        m_Dragging = true;
-    }
+bool UISlider::OnPointerDown(const PointerEvent& e, const UIContext& ctx) {
+    if (m_PointerId != kNoPointer) return false;
+    m_PointerId = e.id;
+    SetFromPos(e.pos, ctx);
+    return true;
+}
 
-    if (m_Dragging) {
-        if (!down) {
-            m_Dragging = false;
-        } else {
-            float t = (mouse.x - m_ScreenRect.x) / m_ScreenRect.w;
-            t = std::clamp(t, 0.f, 1.f);
-            
-            float newValue = minVal + t * (maxVal - minVal);
-            if (std::abs(newValue - value) > 0.0001f) {
-                value = newValue;
-                if (onChange) onChange(value);
-            }
-        }
-    }
+void UISlider::OnPointerMove(const PointerEvent& e, const UIContext& ctx) {
+    if (e.id == m_PointerId) SetFromPos(e.pos, ctx);
+}
 
-    UINode::Update(ctx, dt);
+void UISlider::OnPointerUp(const PointerEvent& e, const UIContext&) {
+    if (e.id == m_PointerId) m_PointerId = kNoPointer;
+}
+
+void UISlider::OnPointerCancel(const PointerEvent& e, const UIContext&) {
+    if (e.id == m_PointerId) m_PointerId = kNoPointer;
 }
 
 void UISlider::Render(const UIContext& ctx) {
     if (!visible) return;
+    const UITheme* th = ctx.theme;
+    float trackH = std::max(6.f, m_ScreenRect.h * 0.25f);
+    Rect  track  = { m_ScreenRect.x, m_ScreenRect.y + (m_ScreenRect.h - trackH) * 0.5f,
+                     m_ScreenRect.w, trackH };
+    // Empty track: translucent secondary text colour, visible on panels and plain backgrounds.
+    Color4 empty = th ? th->TextSecondary() : Color4{160, 160, 160, 255};
+    empty.a      = 70;
+    ctx.renderer->DrawRectRounded(track, trackH * 0.5f, empty);
 
-    // 1. Draw track
-    float trackHeight = m_ScreenRect.h * 0.4f;
-    Rect trackRect = {
-        m_ScreenRect.x,
-        m_ScreenRect.y + (m_ScreenRect.h - trackHeight) * 0.5f,
-        m_ScreenRect.w,
-        trackHeight
-    };
-    ctx.renderer->DrawRect(trackRect, ctx.theme->Surface());
+    float range = maxVal - minVal;
+    float t     = (range != 0.f) ? std::clamp((value - minVal) / range, 0.f, 1.f) : 0.f;
+    Rect  fill  = track;
+    fill.w *= t;
+    if (fill.w > 0.f)
+        ctx.renderer->DrawRectRounded(fill, trackH * 0.5f, th ? th->Primary() : Color4{70, 130, 180, 255});
 
-    // 2. Draw fill
-    float t = (value - minVal) / (maxVal - minVal);
-    Rect fillRect = trackRect;
-    fillRect.w *= t;
-    ctx.renderer->DrawRect(fillRect, ctx.theme->Primary());
-
-    // 3. Draw thumb
-    float thumbRadius = m_ScreenRect.h * 0.6f;
-    Vec2 thumbPos = {
-        trackRect.x + trackRect.w * t,
-        trackRect.y + trackRect.h * 0.5f
-    };
-    ctx.renderer->DrawCircle(thumbPos, thumbRadius, ctx.theme->TextPrimary());
+    float thumbR = m_ScreenRect.h * (IsDragging() ? 0.6f : 0.5f);
+    Vec2  thumb  = { track.x + track.w * t, track.y + track.h * 0.5f };
+    ctx.renderer->DrawCircle(thumb, thumbR, th ? th->TextPrimary() : Color4{240, 240, 240, 255});
 
     UINode::Render(ctx);
 }

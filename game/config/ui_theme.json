@@ -16,7 +16,8 @@
         "sizeSmall": 12,
         "sizeNormal": 16,
         "sizeLarge": 24,
-        "sizeTitle": 30
+        "sizeTitle": 30,
+        "fontBaseSize": 64
     },
     "shape": {
         "cornerRadius": 6,
@@ -27,5 +28,13 @@
     "animation": {
         "buttonHoverScale": 1.05,
         "transitionDuration": 0.3
+    },
+    "touch": {
+        "minSize": 64,
+        "slop": 12,
+        "longPressTime": 0.5
+    },
+    "layout": {
+        "referenceHeight": 720
     }
 }

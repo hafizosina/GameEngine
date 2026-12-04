@@ -23,13 +23,20 @@ public:
     // Android: requests landscape/portrait orientation. No-op on desktop.
     void SetOrientation(bool landscape);
 
-    // Returns pixel insets for the device safe area (notch, nav bar).
-    // Always {0,0,0,0} on desktop.
+    // Pixel insets of the device safe area (display cutout / camera hole, system bars),
+    // queried from Android through AndroidBridge. Always {0,0,0,0} on desktop.
     SafeArea GetSafeArea() const;
 
     int  GetWidth()  const;
     int  GetHeight() const;
     bool IsFullscreen() const;
+
+private:
+    // Android safe-area cache (see GetSafeArea)
+    mutable SafeArea m_SafeCache{};
+    mutable int      m_SafeW    = -1;
+    mutable int      m_SafeH    = -1;
+    mutable double   m_SafeTime = -10.0;
 };
 
 } // namespace Zhenzhu

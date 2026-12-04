@@ -40,6 +40,14 @@ public:
     float HoverScale()    const;
     float TransitionDur() const;
 
+    // Touch
+    float TouchMinSize()  const;   // UI units
+    float TouchSlop()     const;   // UI units
+    float LongPressTime() const;   // seconds
+
+    // Layout
+    float ReferenceHeight() const; // UI units across the screen height
+
 private:
     static Color4 ToColor4(ThemeColor c) { return {c.r, c.g, c.b, c.a}; }
 

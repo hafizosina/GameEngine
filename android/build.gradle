@@ -18,20 +18,44 @@ android {
         }
     }
 
+    // One APK per app; both can be installed side by side.
+    //   ./gradlew assembleGameDebug    → the game      (com.zhenzhu.mygame)
+    //   ./gradlew assembleUilabDebug   → the UI Lab    (com.zhenzhu.uilab)
+    // Each flavor packages its own libgame.so: scons platform=android app=<flavor>
+    flavorDimensions 'app'
+    productFlavors {
+        game {
+            dimension     'app'
+            applicationId 'com.zhenzhu.mygame'
+            resValue      'string', 'app_name', 'MyGame'
+        }
+        uilab {
+            dimension     'app'
+            applicationId 'com.zhenzhu.uilab'
+            resValue      'string', 'app_name', 'UI Lab'
+        }
+    }
+
     // Point Gradle at our custom source layout.
     // Assets come from the game/ folder — no duplication needed.
     sourceSets {
         main {
             manifest.srcFile 'AndroidManifest.xml'
             res.srcDirs      = ['res']
-            // Staged by stageGameAssets below, NOT pointed straight at ../game/*.
-            // The engine resolves paths like "game/config/settings.json" and
-            // "game/assets/textures/x.png" on every platform, so the APK has to keep
-            // that structure. Listing ../game/assets and ../game/config directly would
-            // merge their CONTENTS into the assets root and every lookup would miss.
-            assets.srcDirs   = [layout.buildDirectory.dir('assets-staging').get().asFile]
-            // Pre-built .so produced by: scons platform=android debug=0
-            jniLibs.srcDirs  = ['jni']
+            java.srcDirs     = ['java']
+        }
+        // Assets are staged (see below), NOT pointed straight at ../game/*: the engine
+        // resolves paths like "game/config/settings.json" on every platform, so the APK has
+        // to keep that structure. Listing ../game/config directly would merge its CONTENTS
+        // into the assets root and every lookup would miss.
+        // jniLibs: pre-built .so produced by  scons platform=android app=<flavor>
+        game {
+            assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/game').get().asFile]
+            jniLibs.srcDirs = ['jni/game']
+        }
+        uilab {
+            assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/uilab').get().asFile]
+            jniLibs.srcDirs = ['jni/uilab']
         }
     }
 
@@ -46,7 +70,17 @@ android {
         }
     }
 
-    // Suppress "no Java/Kotlin source" lint error — NativeActivity needs no app code.
+    // 16 KB page-size devices (Android 15+): the .so files are already linked with 16 KB
+    // segment alignment (NDK 30 default), but AGP 8.2 stores them uncompressed at 4 KB zip
+    // alignment, which Android 16 flags as "not 16 KB compatible". Compressed (legacy)
+    // packaging extracts them at install time, so zip alignment does not matter.
+    // Remove once AGP is 8.5.1+ (aligns uncompressed libs to 16 KB itself).
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     lint {
         disable 'NativeMethodsMissingTryCatch'
     }
@@ -54,14 +88,22 @@ android {
 
 // ── Asset staging ────────────────────────────────────────────────────────────
 // Mirrors the desktop layout inside the APK:
-//   assets/game/assets/...   ← game/assets/
-//   assets/game/config/...   ← game/config/
+//   game:  assets/game/assets/...        ← game/assets/
+//          assets/game/config/...        ← game/config/
+//   uilab: assets/apps/uilab/assets/...  ← apps/uilab/assets/
+//          assets/apps/uilab/config/...  ← apps/uilab/config/
 tasks.register('stageGameAssets', Copy) {
-    into layout.buildDirectory.dir('assets-staging')
+    into layout.buildDirectory.dir('assets-staging/game')
     into('game/assets') { from '../game/assets' }
     into('game/config') { from '../game/config' }
 }
+tasks.register('stageUilabAssets', Copy) {
+    into layout.buildDirectory.dir('assets-staging/uilab')
+    into('apps/uilab/assets') { from '../apps/uilab/assets' }
+    into('apps/uilab/config') { from '../apps/uilab/config' }
+}
 
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
-    dependsOn 'stageGameAssets'
+    if (it.name.toLowerCase().contains('uilab')) dependsOn 'stageUilabAssets'
+    else                                          dependsOn 'stageGameAssets'
 }

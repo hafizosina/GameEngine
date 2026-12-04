@@ -1,0 +1,14 @@
+{
+    "assets": [
+        {"id": "font.ui", "type": "FONT", "real": "assets/fonts/ui.ttf", "placeholder": ""},
+        {"id": "tex.slice.debug", "type": "TEXTURE", "real": "assets/textures/slice_debug.png", "placeholder": ""},
+        {"id": "tex.slice.gold", "type": "TEXTURE", "real": "assets/textures/panel_gold.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.slice.btn", "type": "TEXTURE", "real": "assets/textures/button_normal.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.slice.btn_pressed", "type": "TEXTURE", "real": "assets/textures/button_pressed.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.fill.picture", "type": "TEXTURE", "real": "assets/textures/picture.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.fill.brick", "type": "TEXTURE", "real": "assets/textures/tile_brick.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.fill.pill_h", "type": "TEXTURE", "real": "assets/textures/pill_h.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.fill.pill_v", "type": "TEXTURE", "real": "assets/textures/pill_v.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.icon.coin", "type": "TEXTURE", "real": "assets/textures/coin.png", "placeholder": "", "filter": "bilinear"}
+    ]
+}

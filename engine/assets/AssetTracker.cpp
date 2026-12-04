@@ -31,6 +31,12 @@ void AssetTracker::RescanStatus() {
     LOG_DEBUG("AssetTracker: rescan complete");
 }
 
+std::string AssetTracker::GetFilter(const std::string& id) const {
+    if (!m_DB) return "";
+    const AssetEntry* entry = m_DB->GetEntry(id);
+    return entry ? entry->filter : "";
+}
+
 std::string AssetTracker::Resolve(const std::string& id) {
     if (!m_DB) return "";
 

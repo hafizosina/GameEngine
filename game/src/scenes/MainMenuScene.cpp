@@ -28,7 +28,7 @@ void MainMenuScene::OnEnter()
     panel->anchor = Anchor::Center;
     panel->size = {400.f, 600.f};
     panel->position = {0.f, 0.f};
-    panel->useLayout = true;  // IMPORTANT: Enable the flex layout!
+    panel->useLayout = true;  // children are stacked by panel->layout
     panel->layout.direction = FlexDirection::Column;
     panel->layout.spacing = 20.f;
     panel->layout.padding = 40.f;
@@ -39,7 +39,7 @@ void MainMenuScene::OnEnter()
 
     // Title
     auto title = std::make_unique<UILabel>("GRIM WORLD");
-    title->anchor = Anchor::TopLeft;  // Required for flex layout
+    title->alignSelf = Align::Center;
     title->fontSize = ui->GetTheme().FontSizeTitle();
     title->color = ui->GetTheme().Primary();
     panel->AddChild(std::move(title));
@@ -47,7 +47,7 @@ void MainMenuScene::OnEnter()
     // Helper to create buttons quickly
     auto createBtn = [&](const std::string& label, std::function<void()> callback) {
         auto btn = std::make_unique<UIButton>(label);
-        btn->anchor = Anchor::TopLeft;  // Required for flex layout
+        btn->alignSelf = Align::Center;
         btn->size = {320.f, 55.f};
         btn->onClick = callback;
 
@@ -94,7 +94,7 @@ void MainMenuScene::Update(float dt)
     m_Canvas.Update(ctx, dt);
 }
 
-void MainMenuScene::Render()
+void MainMenuScene::RenderUI()
 {
     auto* ui = ServiceLocator::Get<UISystem>();
     auto* renderer = ServiceLocator::Get<Renderer2D>();

@@ -71,6 +71,8 @@ static const std::unordered_map<std::string, GamepadBind> s_GamepadMap = {
 // ── Public ──────────────────────────────────────────────────────────────────
 
 void InputManager::Init(const KeybindDB* keybinds) {
+    m_Pointers.Init();
+
     if (!keybinds) {
         LOG_WARN("InputManager::Init called with null KeybindDB");
         return;
@@ -86,44 +88,44 @@ void InputManager::Init(const KeybindDB* keybinds) {
     LOG_INFO("InputManager: loaded " + std::to_string(m_Actions.size()) + " actions");
 }
 
+void InputManager::Shutdown() {
+    m_Pointers.Shutdown();
+}
+
+Vec2 InputManager::GetVirtualAxis(const std::string& name) const {
+    auto it = m_Axes.find(name);
+    return (it != m_Axes.end()) ? it->second : Vec2{};
+}
+
 void InputManager::Update() {
-    m_Joystick.Update();
-    Vec2 axis      = m_Joystick.GetAxis();
-    int  touchCount = GetTouchPointCount();
+    m_Pointers.Update();
 
     for (auto& [name, action] : m_Actions) {
         auto& tb = action.touch;
         tb.wasActive = tb.active;
 
         switch (tb.type) {
-            case TouchBind::Type::JoystickXPos: tb.active = axis.x >  tb.threshold; break;
-            case TouchBind::Type::JoystickXNeg: tb.active = axis.x < -tb.threshold; break;
-            case TouchBind::Type::JoystickYPos: tb.active = axis.y >  tb.threshold; break;
-            case TouchBind::Type::JoystickYNeg: tb.active = axis.y < -tb.threshold; break;
+            case TouchBind::Type::JoystickXPos: tb.active = GetVirtualAxis(tb.axis).x >  tb.threshold; break;
+            case TouchBind::Type::JoystickXNeg: tb.active = GetVirtualAxis(tb.axis).x < -tb.threshold; break;
+            case TouchBind::Type::JoystickYPos: tb.active = GetVirtualAxis(tb.axis).y >  tb.threshold; break;
+            case TouchBind::Type::JoystickYNeg: tb.active = GetVirtualAxis(tb.axis).y < -tb.threshold; break;
             case TouchBind::Type::TapZone: {
-                // tapZone is defined in game-space (1280×720); convert touches.
+                // tapZone is in game space (the letterboxed 1280x720 world view).
+                // Fingers captured by a UI control are ignored.
                 auto* rdr   = ServiceLocator::Get<Renderer2D>();
                 Vec2  off   = rdr ? rdr->GetViewportOffset() : Vec2{};
                 float scale = rdr ? rdr->GetScale() : 1.f;
                 tb.active   = false;
-                for (int i = 0; i < touchCount; ++i) {
-                    Vector2 p = GetTouchPosition(i);
-                    Vec2 gp = { (p.x - off.x) / scale, (p.y - off.y) / scale };
-                    if (gp.x >= tb.tapZone.x && gp.x <= tb.tapZone.x + tb.tapZone.w &&
-                        gp.y >= tb.tapZone.y && gp.y <= tb.tapZone.y + tb.tapZone.h) {
-                        tb.active = true;
-                        break;
-                    }
+                for (const Pointer& p : m_Pointers.Pointers()) {
+                    if (!p.down || p.owner) continue;
+                    Vec2 gp = (p.screenPos - off) / scale;
+                    if (Math2D::PointInRect(gp, tb.tapZone)) { tb.active = true; break; }
                 }
                 break;
             }
             default: tb.active = false; break;
         }
     }
-}
-
-void InputManager::RenderOverlays(Renderer2D& r) {
-    m_Joystick.Render(r);
 }
 
 const InputAction* InputManager::GetAction(const std::string& name) const {
@@ -154,13 +156,29 @@ GamepadBind InputManager::ParseGamepadBind(const std::string& s) {
 }
 
 TouchBind InputManager::ParseTouchBind(const std::string& s) {
+    // "joystick_x_negative"        → axis "move"
+    // "<axis>:x_negative" e.g. "aim:x_positive" → any named virtual axis
     if (s.empty()) return {};
-    if (s == "joystick_x_positive") return { TouchBind::Type::JoystickXPos };
-    if (s == "joystick_x_negative") return { TouchBind::Type::JoystickXNeg };
-    if (s == "joystick_y_positive") return { TouchBind::Type::JoystickYPos };
-    if (s == "joystick_y_negative") return { TouchBind::Type::JoystickYNeg };
-    LOG_WARN("InputManager: unknown touch bind: " + s);
-    return {};
+    std::string axis = "move";
+    std::string dir  = s;
+    if (auto colon = s.find(':'); colon != std::string::npos) {
+        axis = s.substr(0, colon);
+        dir  = s.substr(colon + 1);
+    } else if (s.rfind("joystick_", 0) == 0) {
+        dir = s.substr(9);
+    }
+
+    TouchBind tb;
+    tb.axis = axis;
+    if      (dir == "x_positive") tb.type = TouchBind::Type::JoystickXPos;
+    else if (dir == "x_negative") tb.type = TouchBind::Type::JoystickXNeg;
+    else if (dir == "y_positive") tb.type = TouchBind::Type::JoystickYPos;
+    else if (dir == "y_negative") tb.type = TouchBind::Type::JoystickYNeg;
+    else {
+        LOG_WARN("InputManager: unknown touch bind: " + s);
+        return {};
+    }
+    return tb;
 }
 
 } // namespace Zhenzhu

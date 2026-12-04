@@ -16,12 +16,13 @@ struct TouchBind {
         JoystickXNeg,  // left-stick analogue: axis.x < -threshold
         JoystickYPos,  // left-stick analogue: axis.y >  threshold (down)
         JoystickYNeg,  // left-stick analogue: axis.y < -threshold (up)
-        TapZone,       // finger held anywhere inside tapZone (screen-space pixels)
+        TapZone,       // finger held anywhere inside tapZone (game-space rect)
     };
 
-    Type  type      = Type::None;
-    Rect  tapZone   = {};       // screen-space rect; only used for TapZone
-    float threshold = 0.3f;    // deadzone for joystick types
+    Type        type      = Type::None;
+    std::string axis      = "move";  // virtual axis read by the Joystick* types
+    Rect        tapZone   = {};      // game-space rect; only used for TapZone
+    float       threshold = 0.3f;    // deadzone for joystick types
 
     // Written by InputManager::Update() — do not set manually.
     bool active    = false;

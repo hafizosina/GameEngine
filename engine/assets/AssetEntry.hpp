@@ -23,6 +23,7 @@ struct AssetEntry {
     std::string realPath;        // "assets/textures/player/idle.png"
     std::string placeholderPath; // "assets/placeholder/player_idle.png"
     AssetStatus status{AssetStatus::MISSING};
+    std::string filter;          // textures: "" / "point" (pixel art), "bilinear", "trilinear" (+ mipmaps)
 };
 
 } // namespace Zhenzhu

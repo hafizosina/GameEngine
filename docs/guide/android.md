@@ -1,8 +1,9 @@
 # Android — building and running
 
-> **State: the APK builds.** `scons platform=android` and `./gradlew assembleDebug` both succeed, and the
-> resulting APK contains the native libraries and assets in the right places (verified 2026-09-20).
-> It has **never been launched on a device** — everything below the build step is still unproven.
+> **State (2026-12-04): two APKs build** — the game and the **UI Lab** test app (`apps/uilab`), as Gradle
+> flavors that install side by side. Both contain the native libraries, assets and the Java activity
+> (verified with `unzip -l` / `dexdump`). Neither has been **launched on a device** yet: the UI Lab exists
+> to do exactly that and report back.
 
 ## What the port consists of
 
@@ -10,8 +11,10 @@
 |---|---|
 | Compile-time platform flags | `engine/platform/Platform.hpp` — `Platform::IsAndroid` / `IsDesktop` |
 | APK-aware file access | `engine/platform/FileSystem.{hpp,cpp}` — `ReadFile`, `Exists`, `ResolvePath`, `WritablePath` |
-| Touch input | `engine/input/Touch.hpp`, `engine/input/VirtualJoystick.{hpp,cpp}`, `TouchBind` on `InputAction` |
-| Screen adaptation | `Renderer2D` letterboxing (`GetScale`, `GetViewportOffset`), `Window::GetSafeArea()`, `UICanvas` inset handling, `UIContext::touchPoints` |
+| Touch input | `engine/input/PointerTracker` (Android input hook, finger ids, capture), UI widgets (`UIJoystick`, …), `TouchBind` + virtual axes on `InputManager` |
+| Screen adaptation | `InitWindow(0, 0)` = native resolution; game world letterboxed by `Renderer2D`; UI drawn full screen at native res (`BeginUI`); `Window::GetSafeArea()` from Java insets |
+| Java side | `android/java/com/zhenzhu/engine/ZhenzhuActivity.java` (extends `NativeActivity`): immersive full screen, draws under the cutout, safe insets, share sheet, save to Downloads, text dialog, device info. C++ calls it through `engine/platform/AndroidBridge` (JNI). |
+| Logging | spdlog → logcat (`adb logcat -s Zhenzhu`), file sink in internal storage |
 | Lifecycle | `Scene::HandleBack()`, `SceneManager::{PauseTop,ResumeTop,HandleBack}`, focus-change handling in `Application::Run()` |
 | Packaging | `SConstruct` `platform=android` branch, `android/` gradle project, `scripts/build-android.sh` |
 
@@ -39,14 +42,21 @@ export ANDROID_NDK_HOME=~/Android/Sdk/ndk/30.0.14904198
 # one-time — cross-compile the vendor libraries (already done on this machine)
 bash scripts/build-deps-android.sh
 
-# native library → android/jni/arm64-v8a/libgame.so
-scons platform=android debug=0
+# native library per app → android/jni/<app>/arm64-v8a/libgame.so
+scons platform=android app=game  debug=0
+scons platform=android app=uilab debug=0
 
-# APK
-cd android && ./gradlew assembleDebug
+# APKs (Gradle flavors) → android/build/outputs/apk/<app>/debug/MyGame-<app>-debug.apk
+cd android && ./gradlew assembleGameDebug assembleUilabDebug
 
-# or the whole pipeline, with an optional adb install at the end
-bash scripts/build-android.sh debug
+# or the whole pipeline for one app, with an optional adb install at the end
+bash scripts/build-android.sh debug uilab
+
+# install + launch + follow the log
+adb install -r android/build/outputs/apk/uilab/debug/MyGame-uilab-debug.apk
+adb shell am start -n com.zhenzhu.uilab/com.zhenzhu.engine.ZhenzhuActivity
+adb logcat -s ZhenzhuUILab Zhenzhu
+adb pull /sdcard/Android/data/com.zhenzhu.uilab/files/   # reports saved by the UI Lab
 ```
 
 **Always use `./gradlew`, never a system-wide `gradle`** — AGP 8.2 does not work with Gradle 9.x, and
@@ -77,13 +87,41 @@ because three of them fail in ways that do not look like their cause.
    `stageGameAssets` copy task now stages them under `game/assets` and `game/config` first. Verify with:
    `unzip -l <apk> | grep assets/game/config`
 
-### Still unproven
-Everything after "the APK exists": first launch, touch input, safe-area insets, letterboxing on a real
-aspect ratio, and placeholder baking into internal storage. None of it has run.
+5. **The window was not native resolution.** `InitWindow(1280, 720)` on Android renders at 1280×720 and
+   lets the system stretch it (blurry, wrong aspect). Android now uses `InitWindow(0, 0)`.
+6. **`GetApplicationDirectory()` is not writable on Android** (it returns the process binary's folder).
+   `FileSystem::WritablePath` now uses the activity's `internalDataPath`; the log file sink is wrapped in
+   a `try` so a bad path cannot take the app down.
+7. **Loaders used `std::filesystem::exists`**, which is always false for files inside the APK; they use
+   `FileSystem::Exists` now.
 
-### Still missing
-**No soft keyboard.** raylib 5.0 exposes no `ShowSoftKeyboard()`, so `UITextInput` cannot be typed into on
-a device. Needs a JNI call through NativeActivity or an on-screen keyboard widget.
+Found on the first real device (Samsung SM-A175F, Android 16, 2026-12-04):
+
+8. **Crash on launch: config read before the window existed.** raylib's `LoadFileData` uses an asset
+   manager that raylib only sets up inside `InitWindow()`, but the engine reads `settings.json` first
+   (it decides the window size). Null mutex in `AAssetManager_open` → SIGSEGV. `FileSystem` now reads
+   the APK through the activity's `AAssetManager` directly.
+9. **Blank / stretched screen when the first surface is portrait.** raylib 5.0 sizes its framebuffer
+   from the first surface and never follows a resize. Launched with the phone upright, that surface can
+   be 1080×2340 for a moment before the rotation lands. `ZhenzhuActivity` holds the surface back until
+   it matches the requested orientation (0.5 s fallback); `Window::Create` logs an error if a portrait
+   surface still gets through.
+10. **raylib rewrites write paths on Android.** Its `fopen` prefixes `internalDataPath/` to every write
+    (and to reads not found in the APK), so absolute `WritablePath()` results failed
+    (`ExportImage` / `ExportWave` → "Failed to bake"). Pass raylib `FileSystem::RaylibPath(path)`;
+    `ResolvePath` returns the relative path and lets raylib find APK or internal-storage files.
+11. **16 KB page size warning (Android 15+/16).** The `.so` files are 16 KB-aligned already (NDK 30),
+    but AGP 8.2 stores them uncompressed at 4 KB zip alignment. `useLegacyPackaging = true` in
+    `build.gradle` until AGP is 8.5.1+.
+
+### Still unproven
+Both apps now launch on a real phone; safe insets (camera cutout) and placeholder baking into internal
+storage work. Still to be confirmed by the UI Lab run: real multi-touch, share sheet / Downloads and the
+text dialog.
+
+### Text input
+raylib 5.0 has no soft keyboard call. `UITextInput` opens a native `AlertDialog` with an `EditText`
+(through `AndroidBridge::RequestTextInput`) and polls for the result.
 
 ### Note on the emulator
 The AVD on this machine (`Medium_Phone_API_36.1`) is **x86_64**, and the build produces **arm64-v8a**
@@ -96,9 +134,11 @@ only. Test on a physical phone, or add a second ABI to `SConstruct` and the `abi
   Inside an APK the files are not on a normal filesystem. `Serializer::LoadFile` already routes through
   `FileSystem::ReadFile`, so config loading works on both platforms unchanged.
 - Anything written at runtime (baked placeholders, saved settings) must use `FileSystem::WritablePath`.
-- UI hit-tests use `UIContext::mouseGame` and `UIContext::touchPoints`, which are already converted to
-  game space. Only calls that talk to raylib directly (e.g. `BeginScissorMode`) need screen space:
-  `screen = game * Renderer2D::GetScale() + Renderer2D::GetViewportOffset()`.
+- UI code works in UI units (full screen, height 720) and gets pointer events from the canvas — see
+  [ui.md](ui.md). Game-world code that reads the mouse still converts through the letterbox:
+  `game = (screen - Renderer2D::GetViewportOffset()) / Renderer2D::GetScale()`.
+- Java-side features go through `AndroidBridge` (desktop fallbacks included); add a `zz*` method to
+  `ZhenzhuActivity` and a JNI call in `AndroidBridge.cpp`, matching the signature exactly.
 - A touch binding is declared in `keybinds.json` alongside the keyboard and gamepad ones:
   ```json
   { "action": "move_left", "keyboard": "A", "gamepad": "LEFT_STICK_LEFT", "touch": "joystick_x_negative" }

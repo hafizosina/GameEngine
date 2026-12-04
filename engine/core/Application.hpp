@@ -17,6 +17,7 @@
 #include "audio/AudioManager.hpp"
 #include "scene/SceneManager.hpp"
 #include "ui/UISystem.hpp"
+#include "text/Localization.hpp"
 
 // Phase 7
 #include "utils/FrameProfiler.hpp"
@@ -38,6 +39,7 @@ private:
     void Render();
 
     Window        m_Window;
+    Localization  m_Text;
     Timer         m_Timer;
     EngineConfig  m_Config;
     DataManager   m_Data;
@@ -57,11 +59,11 @@ private:
     UISystem      m_UI;
 
     // Phase 7 — debug overlays (stripped in release)
-    bool          m_ShowColliders      = false;
-    bool          m_ShowAssets         = false;
-    bool          m_ShowProfiler       = false;
-    bool          m_ThreeFingerWasDown = false; // Android: 3-finger tap cycles overlays
-    FrameProfiler m_Profiler;
+    [[maybe_unused]] bool          m_ShowColliders      = false;
+    [[maybe_unused]] bool          m_ShowAssets         = false;
+    [[maybe_unused]] bool          m_ShowProfiler       = false;
+    [[maybe_unused]] bool          m_ThreeFingerWasDown = false; // Android: 3-finger tap cycles overlays
+    [[maybe_unused]] FrameProfiler m_Profiler;
 
     static inline bool s_Running = false;
 };

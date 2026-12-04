@@ -44,6 +44,8 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/ui/*.cpp"
     "engine/ui/core/*.cpp"
     "engine/ui/style/*.cpp"
+    "engine/ui/screens/*.cpp"
+    "engine/text/*.cpp"
     "engine/ui/layout/*.cpp"
     "engine/ui/animation/*.cpp"
     "engine/ui/widgets/*.cpp"
@@ -80,3 +82,21 @@ target_link_directories(MyGame PRIVATE
 )
 
 set_target_properties(MyGame PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# ── UI Lab (touch UI test app, apps/uilab) ───────
+# Mirrors `scons app=uilab`. Run from the repo root: ./build/UILab [--selftest]
+file(GLOB_RECURSE UILAB_SOURCES CONFIGURE_DEPENDS "apps/uilab/src/*.cpp")
+
+add_executable(UILab ${UILAB_SOURCES})
+target_include_directories(UILab PRIVATE "apps/uilab/src")
+target_link_libraries(UILab
+    PRIVATE zhenzhu-engine
+    PRIVATE raylib
+    PRIVATE box2d
+    PRIVATE GL m pthread dl rt X11
+)
+target_link_directories(UILab PRIVATE
+    "${RAYLIB_LIB_DIR}"
+    "${BOX2D_LIB_DIR}"
+)
+set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

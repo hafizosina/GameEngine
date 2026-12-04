@@ -1,14 +1,26 @@
 #include "renderer/Renderer2D.hpp"
 #include "utils/Logger.hpp"
 #include <raylib.h>
+#include <rlgl.h>
 #include <cmath>
+#include <algorithm>
 
 namespace Zhenzhu {
 
 namespace {
-    inline ::Vector2   ToRL(Vec2  v) { return { std::round(v.x), std::round(v.y) }; }
-    inline ::Rectangle ToRL(Rect  r) { return { std::round(r.x), std::round(r.y), std::round(r.w), std::round(r.h) }; }
-    inline ::Color     ToRL(Color4 c) { return { c.r, c.g, c.b, c.a }; }
+    // Game-space drawing snaps to whole pixels (pixel art, no seams). UI drawing does not:
+    // it runs under a scale transform, where one UI unit can be several device pixels and
+    // snapping would make animations and the joystick knob move in visible steps.
+    bool  s_Snap  = true;
+    float s_Alpha = 1.f;   // product of PushAlpha values
+
+    inline float       Snap(float f)  { return s_Snap ? std::round(f) : f; }
+    inline ::Vector2   ToRL(Vec2  v)  { return { Snap(v.x), Snap(v.y) }; }
+    inline ::Rectangle ToRL(Rect  r)  { return { Snap(r.x), Snap(r.y), Snap(r.w), Snap(r.h) }; }
+    inline ::Color     ToRL(Color4 c) {
+        unsigned char a = (s_Alpha >= 1.f) ? c.a : (unsigned char)std::lround((float)c.a * s_Alpha);
+        return { c.r, c.g, c.b, a };
+    }
 }
 
 void Renderer2D::Init(int gameW, int gameH) {
@@ -57,7 +69,98 @@ void Renderer2D::End() {
     BeginDrawing();
     ClearBackground({0, 0, 0, 255});
     DrawTexturePro(m_RenderTex.texture, src, dest, {0, 0}, 0.f, WHITE);
+    // Frame stays open: UI and screen-space overlays draw next, then Present().
+}
+
+void Renderer2D::Present() {
     EndDrawing();
+}
+
+// ── UI pass ──────────────────────────────────────────────────────────────────
+
+void Renderer2D::BeginUI(float uiScale) {
+    m_UIScale = uiScale > 0.f ? uiScale : 1.f;
+    m_InUI    = true;
+    s_Snap    = false;
+    ::Camera2D cam = {};
+    cam.zoom = m_UIScale;
+    BeginMode2D(cam);
+}
+
+void Renderer2D::EndUI() {
+    while (!m_ClipStack.empty()) PopClip();
+    while (!m_XformStack.empty()) PopTransform();
+    m_AlphaStack.clear();
+    s_Alpha = 1.f;
+    EndMode2D();
+    m_InUI = false;
+    s_Snap = true;
+}
+
+void Renderer2D::PushClip(Rect uiRect) {
+    // UI units → device pixels, intersected with the current clip.
+    float s  = m_InUI ? m_UIScale : 1.f;
+    if (!m_XformStack.empty()) {
+        const Affine& a = m_XformStack.back();
+        uiRect = { uiRect.x * a.k + a.t.x, uiRect.y * a.k + a.t.y, uiRect.w * a.k, uiRect.h * a.k };
+    }
+    Rect  px = { uiRect.x * s, uiRect.y * s, uiRect.w * s, uiRect.h * s };
+    if (!m_ClipStack.empty()) {
+        const Rect& top = m_ClipStack.back();
+        float x0 = std::max(px.x, top.x), y0 = std::max(px.y, top.y);
+        float x1 = std::min(px.x + px.w, top.x + top.w), y1 = std::min(px.y + px.h, top.y + top.h);
+        px = { x0, y0, std::max(0.f, x1 - x0), std::max(0.f, y1 - y0) };
+    }
+    m_ClipStack.push_back(px);
+    BeginScissorMode((int)std::floor(px.x), (int)std::floor(px.y),
+                     (int)std::ceil(px.w), (int)std::ceil(px.h));
+}
+
+void Renderer2D::PopClip() {
+    if (m_ClipStack.empty()) return;
+    m_ClipStack.pop_back();
+    if (m_ClipStack.empty()) {
+        EndScissorMode();
+    } else {
+        const Rect& px = m_ClipStack.back();
+        BeginScissorMode((int)std::floor(px.x), (int)std::floor(px.y),
+                         (int)std::ceil(px.w), (int)std::ceil(px.h));
+    }
+}
+
+void Renderer2D::PushAlpha(float alpha) {
+    m_AlphaStack.push_back(s_Alpha);
+    s_Alpha *= std::clamp(alpha, 0.f, 1.f);
+}
+
+void Renderer2D::PopAlpha() {
+    if (m_AlphaStack.empty()) return;
+    s_Alpha = m_AlphaStack.back();
+    m_AlphaStack.pop_back();
+}
+
+float Renderer2D::CurrentAlpha() const { return s_Alpha; }
+
+void Renderer2D::PushTransform(Vec2 offset, float scale, Vec2 pivot) {
+    // Local map: p → scale * p + b, with b = pivot * (1 - scale) + offset.
+    Vec2   b   = { pivot.x * (1.f - scale) + offset.x, pivot.y * (1.f - scale) + offset.y };
+    Affine cur = m_XformStack.empty() ? Affine{} : m_XformStack.back();
+    m_XformStack.push_back({ cur.k * scale, { cur.k * b.x + cur.t.x, cur.k * b.y + cur.t.y } });
+    rlPushMatrix();
+    rlTranslatef(b.x, b.y, 0.f);
+    rlScalef(scale, scale, 1.f);
+}
+
+void Renderer2D::PopTransform() {
+    if (m_XformStack.empty()) return;
+    m_XformStack.pop_back();
+    rlPopMatrix();
+}
+
+Vec2 Renderer2D::TransformPoint(Vec2 p) const {
+    if (m_XformStack.empty()) return p;
+    const Affine& a = m_XformStack.back();
+    return { p.x * a.k + a.t.x, p.y * a.k + a.t.y };
 }
 
 void Renderer2D::BeginCamera(const ::Camera2D& cam) {
@@ -84,6 +187,72 @@ void Renderer2D::DrawTexture(Texture2D tex, Rect dest, Color4 tint) {
 void Renderer2D::DrawTextureNPatch(Texture2D tex, NPatchInfo patch, Rect dest,
                                    Vec2 origin, float rotation, Color4 tint) {
     ::DrawTextureNPatch(tex, patch, ToRL(dest), ToRL(origin), rotation, ToRL(tint));
+}
+
+void Renderer2D::DrawNineSlice(Texture2D tex, float left, float top, float right, float bottom,
+                               Rect dest, float scale, Color4 tint, bool fillCenter, bool tiled) {
+    if (tex.id == 0 || dest.w <= 0.f || dest.h <= 0.f) return;
+    const float tw = (float)tex.width, th = (float)tex.height;
+
+    // Slice lines can't cross inside the texture.
+    left   = std::clamp(left,   0.f, tw);  right  = std::clamp(right,  0.f, tw - left);
+    top    = std::clamp(top,    0.f, th);  bottom = std::clamp(bottom, 0.f, th - top);
+
+    // Drawn border sizes; shrink both sides of an axis together when the box is too small.
+    float dl = left * scale, dr = right * scale, dt = top * scale, db = bottom * scale;
+    if (dl + dr > dest.w && dl + dr > 0.f) { float k = dest.w / (dl + dr); dl *= k; dr *= k; }
+    if (dt + db > dest.h && dt + db > 0.f) { float k = dest.h / (dt + db); dt *= k; db *= k; }
+
+    const float sx[4] = { 0.f, left, tw - right, tw };
+    const float sy[4] = { 0.f, top,  th - bottom, th };
+    const float dx[4] = { dest.x, dest.x + dl, dest.x + dest.w - dr, dest.x + dest.w };
+    const float dy[4] = { dest.y, dest.y + dt, dest.y + dest.h - db, dest.y + dest.h };
+
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            if (row == 1 && col == 1 && !fillCenter) continue;
+            Rectangle src = { sx[col], sy[row], sx[col + 1] - sx[col], sy[row + 1] - sy[row] };
+            Rectangle dst = { dx[col], dy[row], dx[col + 1] - dx[col], dy[row + 1] - dy[row] };
+            if (src.width <= 0.f || src.height <= 0.f || dst.width <= 0.f || dst.height <= 0.f) continue;
+            bool corner = (row != 1 && col != 1);
+            if (tiled && !corner) {
+                // Repeat along the stretch direction(s) at the slice's own drawn size.
+                float tw = (col == 1) ? src.width  * scale : dst.width;
+                float th = (row == 1) ? src.height * scale : dst.height;
+                DrawTextureTiled(tex, { src.x, src.y, src.width, src.height },
+                                 { dst.x, dst.y, dst.width, dst.height }, tw, th, tint);
+            } else {
+                ::DrawTexturePro(tex, src, dst, { 0.f, 0.f }, 0.f, ToRL(tint));
+            }
+        }
+    }
+}
+
+void Renderer2D::DrawTextureRegion(Texture2D tex, Rect src, Rect dest, Color4 tint) {
+    if (tex.id == 0) return;
+    ::DrawTexturePro(tex, { src.x, src.y, src.w, src.h }, { dest.x, dest.y, dest.w, dest.h },
+                     { 0.f, 0.f }, 0.f, ToRL(tint));
+}
+
+void Renderer2D::DrawTextureTiled(Texture2D tex, Rect src, Rect dest, float tileW, float tileH,
+                                  Color4 tint) {
+    if (tex.id == 0 || tileW <= 0.f || tileH <= 0.f || dest.w <= 0.f || dest.h <= 0.f) return;
+    // Too many tiles (tiny scale, huge box): grow the tiles instead of issuing thousands of draws.
+    float cols = std::ceil(dest.w / tileW), rows = std::ceil(dest.h / tileH);
+    if (cols * rows > (float)kMaxTiles) {
+        float k = std::sqrt(cols * rows / (float)kMaxTiles);
+        tileW *= k; tileH *= k;
+    }
+    for (float y = 0.f; y < dest.h; y += tileH) {
+        float h  = std::min(tileH, dest.h - y);
+        float sh = src.h * (h / tileH);
+        for (float x = 0.f; x < dest.w; x += tileW) {
+            float w  = std::min(tileW, dest.w - x);
+            float sw = src.w * (w / tileW);
+            ::DrawTexturePro(tex, { src.x, src.y, sw, sh }, { dest.x + x, dest.y + y, w, h },
+                             { 0.f, 0.f }, 0.f, ToRL(tint));
+        }
+    }
 }
 
 void Renderer2D::DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos,
@@ -119,6 +288,48 @@ void Renderer2D::DrawLine(Vec2 start, Vec2 end, float thick, Color4 color) {
 void Renderer2D::DrawCircleLines(Vec2 center, float radius, float thick, Color4 color) {
     ::DrawRing(ToRL(center), radius - thick * 0.5f, radius + thick * 0.5f,
                0.f, 360.f, 36, ToRL(color));
+}
+
+void Renderer2D::DrawRectRounded(Rect rect, float radius, Color4 color) {
+    float m = std::min(rect.w, rect.h);
+    if (radius <= 0.f || m <= 0.f) { DrawRect(rect, color); return; }
+    float roundness = std::min(1.f, 2.f * radius / m);
+    DrawRectangleRounded(ToRL(rect), roundness, 8, ToRL(color));
+}
+
+void Renderer2D::DrawRectRoundedLines(Rect rect, float radius, float thick, Color4 color) {
+    float m = std::min(rect.w, rect.h);
+    if (radius <= 0.f || m <= 0.f) { DrawRectLines(rect, thick, color); return; }
+    float roundness = std::min(1.f, 2.f * radius / m);
+    DrawRectangleRoundedLines(ToRL(rect), roundness, 8, thick, ToRL(color));
+}
+
+void Renderer2D::DrawRing(Vec2 center, float innerRadius, float outerRadius,
+                          float startDeg, float endDeg, Color4 color) {
+    int segments = std::max(6, (int)(std::abs(endDeg - startDeg) / 6.f));
+    ::DrawRing(ToRL(center), innerRadius, outerRadius, startDeg, endDeg, segments, ToRL(color));
+}
+
+void Renderer2D::DrawCircleSector(Vec2 center, float radius, float startDeg, float endDeg,
+                                  Color4 color) {
+    int segments = std::max(6, (int)(std::abs(endDeg - startDeg) / 6.f));
+    ::DrawCircleSector(ToRL(center), radius, startDeg, endDeg, segments, ToRL(color));
+}
+
+void Renderer2D::DrawTriangle(Vec2 a, Vec2 b, Vec2 c, Color4 color) {
+    ::DrawTriangle(ToRL(a), ToRL(b), ToRL(c), ToRL(color));
+}
+
+Vec2 Renderer2D::MeasureText(Font font, const std::string& text, float size, float spacing) const {
+    ::Vector2 v = MeasureTextEx(font, text.c_str(), size, spacing);
+    return { v.x, v.y };
+}
+
+void Renderer2D::DrawTextAligned(Font font, const std::string& text, Rect box, float size,
+                                 float spacing, Color4 color, float alignX, float alignY) {
+    Vec2 m   = MeasureText(font, text, size, spacing);
+    Vec2 pos = { box.x + (box.w - m.x) * alignX, box.y + (box.h - m.y) * alignY };
+    DrawText(font, text, pos, size, spacing, color);
 }
 
 void Renderer2D::DrawTextSimple(const std::string& text, Vec2 pos, int size, Color4 color) {

@@ -1,41 +1,42 @@
 #pragma once
-#include "renderer/Renderer2D.hpp"
 #include "utils/Math2D.hpp"
 
 namespace Zhenzhu {
 
+// Anchor presets. Each preset is shorthand for an (anchorMin, anchorMax, pivot) triple —
+// see UINode::SetAnchors() for the general form.
+//
+//   Point presets: the node keeps its `size`; `position` offsets it from the anchor point.
+//   Fill:          the node stretches over the parent; `position` is an inset on all four
+//                  sides (x = left/right, y = top/bottom). Prefer SetStretch() + margin.
 enum class Anchor {
     TopLeft,    TopCenter,    TopRight,
     MiddleLeft, Center,       MiddleRight,
     BottomLeft, BottomCenter, BottomRight,
-    Fill   // stretches to fill parent; position is used as inset margin
+    Fill
 };
 
-inline Vec2 ResolveAnchorOrigin(Anchor a, const Rect& p, Vec2 nodeSize) {
+struct AnchorSpec {
+    Vec2 min   = {0.f, 0.f};   // 0..1 of the parent rect
+    Vec2 max   = {0.f, 0.f};
+    Vec2 pivot = {0.f, 0.f};   // 0..1 of the node itself
+};
+
+inline AnchorSpec AnchorPreset(Anchor a) {
+    auto point = [](float x, float y) { return AnchorSpec{{x, y}, {x, y}, {x, y}}; };
     switch (a) {
-        case Anchor::TopLeft:
-            return { p.x, p.y };
-        case Anchor::TopCenter:
-            return { p.x + p.w * 0.5f - nodeSize.x * 0.5f, p.y };
-        case Anchor::TopRight:
-            return { p.x + p.w - nodeSize.x, p.y };
-        case Anchor::MiddleLeft:
-            return { p.x, p.y + p.h * 0.5f - nodeSize.y * 0.5f };
-        case Anchor::Center:
-            return { p.x + p.w * 0.5f - nodeSize.x * 0.5f,
-                     p.y + p.h * 0.5f - nodeSize.y * 0.5f };
-        case Anchor::MiddleRight:
-            return { p.x + p.w - nodeSize.x, p.y + p.h * 0.5f - nodeSize.y * 0.5f };
-        case Anchor::BottomLeft:
-            return { p.x, p.y + p.h - nodeSize.y };
-        case Anchor::BottomCenter:
-            return { p.x + p.w * 0.5f - nodeSize.x * 0.5f, p.y + p.h - nodeSize.y };
-        case Anchor::BottomRight:
-            return { p.x + p.w - nodeSize.x, p.y + p.h - nodeSize.y };
-        case Anchor::Fill:
-            return { p.x, p.y };
+        case Anchor::TopLeft:      return point(0.f,  0.f);
+        case Anchor::TopCenter:    return point(0.5f, 0.f);
+        case Anchor::TopRight:     return point(1.f,  0.f);
+        case Anchor::MiddleLeft:   return point(0.f,  0.5f);
+        case Anchor::Center:       return point(0.5f, 0.5f);
+        case Anchor::MiddleRight:  return point(1.f,  0.5f);
+        case Anchor::BottomLeft:   return point(0.f,  1.f);
+        case Anchor::BottomCenter: return point(0.5f, 1.f);
+        case Anchor::BottomRight:  return point(1.f,  1.f);
+        case Anchor::Fill:         return {{0.f, 0.f}, {1.f, 1.f}, {0.f, 0.f}};
     }
-    return { p.x, p.y };
+    return {};
 }
 
 } // namespace Zhenzhu

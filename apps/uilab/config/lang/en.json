@@ -1,0 +1,9 @@
+{
+    "text.title": "Translations",
+    "text.hello": "Hello! This text comes from the language file.",
+    "text.coins": "You have {n} coins",
+    "text.play": "Play",
+    "text.settings": "Settings",
+    "text.long_button": "Continue the adventure",
+    "text.only_en": "This line exists only in English (fallback)"
+}
