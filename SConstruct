@@ -18,16 +18,33 @@ else:
 platform = ARGUMENTS.get('platform', 'linux')
 
 # Application  —  scons app=uilab  builds the UI test app instead of the game
+#                 scons app=tests  builds the headless engine tests (build/EngineTests, Linux only)
 APPS = {
-    #  name      sources            Linux executable   Android jniLibs dir
-    'game':  {'src': 'game/src',       'exe': 'build/MyGame', 'jni': 'android/jni/game'},
-    'uilab': {'src': 'apps/uilab/src', 'exe': 'build/UILab',  'jni': 'android/jni/uilab'},
+    #  name      sources            Linux executable        Android jniLibs dir
+    'game':  {'src': 'game/src',       'exe': 'build/MyGame',      'jni': 'android/jni/game'},
+    'uilab': {'src': 'apps/uilab/src', 'exe': 'build/UILab',       'jni': 'android/jni/uilab'},
+    'tests': {'src': 'tests',          'exe': 'build/EngineTests', 'jni': None},
 }
 app = ARGUMENTS.get('app', 'game')
 if app not in APPS:
     print('  ERROR: unknown app=' + app + ' (choose: ' + ', '.join(sorted(APPS)) + ')')
     Exit(1)
 APP = APPS[app]
+if platform == 'android' and APP['jni'] is None:
+    print('  ERROR: app=' + app + ' is Linux only')
+    Exit(1)
+
+# Sanitizers  —  scons app=tests sanitize=1  builds with AddressSanitizer + UBSan into build/asan/
+# (own objects, engine library and executable, so the normal build is left untouched).
+sanitize = ARGUMENTS.get('sanitize', '0') == '1'
+if sanitize and platform != 'linux':
+    print('  ERROR: sanitize=1 is Linux only')
+    Exit(1)
+if sanitize:
+    env.Append(CXXFLAGS=['-fsanitize=address,undefined', '-fno-omit-frame-pointer'])
+    env.Append(LINKFLAGS=['-fsanitize=address,undefined'])
+    APP = dict(APP, exe=APP['exe'].replace('build/', 'build/asan/', 1))
+LIB_DIR = 'build/asan' if sanitize else 'build'
 
 def find_ndk():
     """ANDROID_NDK_HOME if set, else the newest NDK under the Android SDK."""
@@ -121,8 +138,8 @@ env.Append(CPPPATH=[
 if platform == 'linux':
     # Library directories (Linux only — Android uses Replace above)
     env.Append(LIBPATH=[
-        'build',
-        'build/linux',                    # libbox2d.a, compiled from source below
+        LIB_DIR,
+        'build/linux' + ('-asan' if sanitize else ''),   # libbox2d.a, compiled from source below
         'vendor/raylib/src',
     ])
 
@@ -135,7 +152,7 @@ if platform == 'linux':
 
 # ── Build Setup ──────────────────────────────────
 # Objects go to build/<platform>/ so switching platform=linux/android doesn't rebuild everything.
-OBJ = 'build/' + platform
+OBJ = 'build/' + platform + ('-asan' if sanitize else '')
 env.VariantDir(OBJ + '/engine', 'engine', duplicate=0)
 env.VariantDir(OBJ + '/' + app, APP['src'], duplicate=0)
 
@@ -181,7 +198,7 @@ if platform == 'android':
         target = target + env.Install(jni_dir, LIBCXX)
 else:
     # Linux: build engine as a static lib, then link into the app executable.
-    engine_lib = env.StaticLibrary('build/zhenzhu-engine', engine_src)
+    engine_lib = env.StaticLibrary(LIB_DIR + '/zhenzhu-engine', engine_src)
     env.Prepend(LIBS=['zhenzhu-engine'])
     target = env.Program(APP['exe'], app_src)
 
