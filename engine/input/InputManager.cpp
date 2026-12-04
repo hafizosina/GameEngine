@@ -113,12 +113,10 @@ void InputManager::Update() {
                 // tapZone is in game space (the letterboxed 1280x720 world view).
                 // Fingers captured by a UI control are ignored.
                 auto* rdr   = ServiceLocator::Get<Renderer2D>();
-                Vec2  off   = rdr ? rdr->GetViewportOffset() : Vec2{};
-                float scale = rdr ? rdr->GetScale() : 1.f;
                 tb.active   = false;
                 for (const Pointer& p : m_Pointers.Pointers()) {
                     if (!p.down || p.owner) continue;
-                    Vec2 gp = (p.screenPos - off) / scale;
+                    Vec2 gp = rdr ? rdr->ScreenToGame(p.screenPos) : p.screenPos;
                     if (Math2D::PointInRect(gp, tb.tapZone)) { tb.active = true; break; }
                 }
                 break;

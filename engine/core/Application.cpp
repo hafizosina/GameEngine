@@ -81,7 +81,7 @@ void Application::Run() {
 
 #ifdef PLATFORM_ANDROID
         // Detect app backgrounding/foregrounding and dispatch lifecycle hooks.
-        // Timer is ticked above even while backgrounded to prevent a huge dt spike on resume.
+        // Resuming after a long pause is safe: Timer clamps dt (see Timer::Tick).
         bool focused = IsWindowFocused();
         if (wasFocused && !focused) {
             m_Input.Pointers().CancelAll();   // fingers down when the app left are gone
@@ -94,7 +94,14 @@ void Application::Run() {
             LOG_INFO("App foregrounded — scene resumed, music resumed");
         }
         wasFocused = focused;
-        if (!focused) continue;
+        if (!focused) {
+            // raylib 5.0 only polls events inside EndDrawing, which we skip while unfocused. Poll here
+            // or the focus-gained / lifecycle commands are never processed: the loop spins at 100% CPU
+            // and the native-glue handshake ends in an ANR. While paused (appEnabled == false) this call
+            // blocks until the next system event, so the app sleeps instead of spinning.
+            PollInputEvents();
+            continue;
+        }
 #endif
 
         ProcessInput();

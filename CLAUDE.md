@@ -90,6 +90,7 @@ game   → fixed 1280×720 virtual resolution; ALL UI layout and hit-testing
 screen → real device pixels; what raylib's mouse/touch APIs return
 
 screen = game * Renderer2D::GetScale() + Renderer2D::GetViewportOffset()
+                       → Renderer2D::ScreenToGame / GameToScreen do this; don't hand-roll it
 ```
 `UIContext::mouseGame` and `UIContext::touchPoints` are already in game space. Anything handed to raylib
 directly (e.g. `BeginScissorMode`) needs screen space.

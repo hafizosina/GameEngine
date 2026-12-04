@@ -56,3 +56,4 @@ vendor/raylib/android/
 vendor/box2d/android/
 vendor/raylib/build-android/
 vendor/box2d/build-android/
+uilab-selftest.txt

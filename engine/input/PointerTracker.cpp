@@ -172,6 +172,28 @@ void PointerTracker::Update()
     m_Raw.clear();
 }
 
+bool PointerTracker::FreePressed(Vec2* screenPos) const
+{
+    for (const PointerEvent& e : m_Events) {
+        if (e.phase != PointerPhase::Down || IsCaptured(e.id)) continue;
+        if (screenPos) *screenPos = e.screenPos;
+        return true;
+    }
+    return false;
+}
+
+bool PointerTracker::FreeAimScreenPos(Vec2& out) const
+{
+    // Newest free pointer that is down (a finger, or the mouse while its button is held)...
+    const Pointer* best = nullptr;
+    for (const Pointer& p : m_Pointers)
+        if (p.down && !p.owner && (!best || p.downTime >= best->downTime)) best = &p;
+    if (best) { out = best->screenPos; return true; }
+    // ...otherwise the hovering mouse, unless a UI control owns a mouse drag (slider, scroll).
+    if (m_HasMouse && !IsCaptured(kMousePointerId)) { out = m_MouseScreenPos; return true; }
+    return false;
+}
+
 void PointerTracker::PollMouse()
 {
     Vector2 m = GetMousePosition();

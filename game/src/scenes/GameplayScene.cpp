@@ -92,8 +92,13 @@ void GameplayScene::Update(float dt)
         auto& pTrans = m_Registry.Get<Transform2D>(m_Player);
         m_Camera.Follow(pTrans.position, 6.f, dt);
 
-        Vec2 screenPos = input->GetMouse().GetPosition() - renderer->GetViewportOffset();
-        m_Registry.Get<AimPosition>(m_Player).world = m_Camera.ScreenToWorld(screenPos);
+        // Aim follows the mouse, or on touch the newest finger the HUD didn't capture (never the
+        // joystick finger). No free pointer: keep the last aim.
+        // Camera works in game space (the letterboxed render target), not device pixels.
+        Vec2 aimScreen;
+        if (input->Pointers().FreeAimScreenPos(aimScreen))
+            m_Registry.Get<AimPosition>(m_Player).world =
+                m_Camera.ScreenToWorld(renderer->ScreenToGame(aimScreen));
     }
     m_Camera.Update(dt);
 

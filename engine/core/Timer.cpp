@@ -4,9 +4,13 @@
 namespace Zhenzhu {
 
 void Timer::Tick() {
-    m_DeltaTime  = GetFrameTime();
+    // Clamp: a window drag, the splash bake or returning from the background can report seconds of
+    // frame time; feeding that to gameplay makes entities tunnel through walls.
+    float raw = GetFrameTime();
+    m_DeltaTime  = raw < m_MaxDelta ? raw : m_MaxDelta;
     m_Elapsed   += m_DeltaTime;
     m_Accumulator += m_DeltaTime;
+    if (m_Accumulator > m_FixedStep * m_MaxSteps) m_Accumulator = m_FixedStep * m_MaxSteps;
 }
 
 float Timer::GetDeltaTime()  const { return m_DeltaTime; }

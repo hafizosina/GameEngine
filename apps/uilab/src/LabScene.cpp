@@ -355,6 +355,24 @@ void LabScene::BuildSelfTest() {
     up(0, "joy_zone", { 0.f, -120.f }); wait(3);
     at([this] { Expect("stick resets on release", "current axis", "0.00, 0.00"); });
     at([this] { Expect("no finger switching", "stick switched finger (must be 0)", "0"); });
+    // Gameplay "free" pointers (fire / aim in the game): the stick finger is never free; a tap on
+    // empty space is, and aim goes to it.
+    const Vec2 kEmpty = { 0.f, -250.f };      // above FIRE, below the readout
+    down(0, "joy_zone");
+    at([this] { Vec2 a; auto& P = m_Env.input->Pointers();
+                ExpectTrue("stick finger is not a free press", !P.FreePressed(), "");
+                ExpectTrue("aim ignores the stick finger",
+                           !P.FreeAimScreenPos(a) || P.HasMouse(), "aim found a pointer"); });
+    down(1, "FIRE", kEmpty);
+    at([this, kEmpty] { Vec2 sp, a; auto& P = m_Env.input->Pointers();
+                        Vec2 want = (CenterOf("FIRE") + kEmpty) * m_Env.ui->GetScale();
+                        ExpectTrue("tap on empty space is a free press", P.FreePressed(&sp), "");
+                        bool aimOk = P.FreeAimScreenPos(a) && std::fabs(a.x - want.x) < 1.f
+                                                           && std::fabs(a.y - want.y) < 1.f;
+                        ExpectTrue("aim goes to the free finger", aimOk,
+                                   "aim " + std::to_string((int)a.x) + "," + std::to_string((int)a.y)
+                                   + " want " + std::to_string((int)want.x) + "," + std::to_string((int)want.y)); });
+    up(1, "FIRE", kEmpty); up(0, "joy_zone"); wait(3);
 
     // 5. Radial menu. Angles: 0 = up, clockwise; a full ring centres option 0 on "up",
     //    so 6 options sit every 60° — aim at slice centres, never at an edge.

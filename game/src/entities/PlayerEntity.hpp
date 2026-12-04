@@ -89,7 +89,8 @@ inline Entity CreatePlayer(Registry& reg, ResourceManager* rm)
             vel.linear = Math2D::LerpV(vel.linear, targetVel, factor * dt);
 
             // Request spawn — SpawnSystem dispatches to registered handler
-            if (input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT) || input->GetAction("jump")->IsPressed()) {
+            // Fire: a click / tap on the world (not one the HUD captured, e.g. the joystick) or the key.
+            if (input->Pointers().FreePressed() || input->GetAction("jump")->IsPressed()) {
                 auto* dm2   = ServiceLocator::Get<DataManager>();
                 int   pellets = dm2->gameConfig.GetInt  ("player.shotgun.pellets", 5);
                 float spread  = dm2->gameConfig.GetFloat("player.shotgun.spread",  0.3f);

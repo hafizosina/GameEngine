@@ -41,6 +41,15 @@ public:
     const void* OwnerOf(int id) const;
     bool        IsCaptured(int id) const { return OwnerOf(id) != nullptr; }
 
+    // Gameplay ("free") pointers: the ones no UI control has captured. UI controls capture on
+    // Down, so call these after the scene's UI has updated this frame.
+    // A free pointer went down this frame (a tap or click on the world). Its screen position goes
+    // to `screenPos` if given.
+    bool FreePressed(Vec2* screenPos = nullptr) const;
+    // Where gameplay should aim, in screen pixels: desktop = the mouse (also while hovering);
+    // touch = the most recently pressed free finger still down. False when there is none.
+    bool FreeAimScreenPos(Vec2& out) const;
+
     // Cancel every pointer at the start of the next Update (focus lost, app paused).
     void CancelAll() { m_CancelRequested = true; }
 

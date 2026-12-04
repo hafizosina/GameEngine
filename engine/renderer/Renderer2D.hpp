@@ -13,10 +13,12 @@ public:
     void Shutdown();
 
     // Offset of the game viewport on the actual screen (non-zero when letterboxed).
-    // Subtract from raw screen position to get game-space coordinates.
     Vec2  GetViewportOffset() const { return {m_OffsetX, m_OffsetY}; }
     // Scale factor applied when compositing the game viewport onto the screen.
     float GetScale()          const { return m_Scale; }
+    // screen = game * scale + offset. Use these rather than doing the math by hand.
+    Vec2  ScreenToGame(Vec2 s) const { return { (s.x - m_OffsetX) / m_Scale, (s.y - m_OffsetY) / m_Scale }; }
+    Vec2  GameToScreen(Vec2 g) const { return { g.x * m_Scale + m_OffsetX, g.y * m_Scale + m_OffsetY }; }
     int   GetGameWidth()  const { return m_GameW; }
     int   GetGameHeight() const { return m_GameH; }
 
