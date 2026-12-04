@@ -2,6 +2,7 @@
 #include <string>
 #include <functional>
 #include <any>
+#include <atomic>
 
 namespace Zhenzhu {
 
@@ -22,7 +23,9 @@ struct AsyncJob {
     std::string id;
     std::function<std::any()> payload;
     JobPriority priority{JobPriority::NORMAL};
-    JobStatus status{JobStatus::PENDING};
+    // Written by a worker, read by the main thread (AsyncHandle). Atomic, and the worker stores it
+    // only after writing result / error, so a reader that sees DONE or FAILED also sees those.
+    std::atomic<JobStatus> status{JobStatus::PENDING};
     std::any result;
     std::string error;
 };

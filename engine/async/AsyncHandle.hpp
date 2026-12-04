@@ -36,7 +36,7 @@ public:
     }
 
     JobStatus GetStatus() const {
-        return m_Job ? m_Job->status : JobStatus::FAILED;
+        return m_Job ? m_Job->status.load() : JobStatus::FAILED;
     }
 
 private:
