@@ -51,6 +51,7 @@ Design notes for work that has not been implemented. Each states its status at t
 | [pathfinding](design/pathfinding.md) | Tile A\* with per-agent costs, frame budget, later LOD nav graphs and view modes |
 | [world-simulation](design/world-simulation.md) | Hybrid tilemap/ECS: tile promotion, terrain prototypes, destructible terrain |
 | [animation](design/animation.md) | 2D skeletal animation with stretch/scale, meshes, IK, blending, controller; sprite clips for FX |
+| [physics-combat](design/physics-combat.md) | Box2D v3 world per scene, fixed timestep, polled contacts, layers from JSON, hitbox/hurtbox combat |
 | [performance](design/performance.md) | Spatial hash broadphase, cache ordering, tuple system scheduler, tilemap GPU path, Tiled import |
 
 ## handoff/ — project context transfer
