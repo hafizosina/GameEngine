@@ -5,6 +5,7 @@
 #include "ecs/components/Contacts.hpp"
 #include "ecs/components/Tags.hpp"
 #include "utils/Math2D.hpp"
+#include <cmath>
 
 namespace Zhenzhu {
 
@@ -44,26 +45,28 @@ public:
     }
 
 private:
+    // Convention (see Collider2D.hpp): position + offset is the CENTRE of the shape.
     static bool Overlaps(const Transform2D& aT, const Collider2D& aC,
                          const Transform2D& bT, const Collider2D& bC) {
         Vec2 aPos = aT.position + aC.offset;
         Vec2 bPos = bT.position + bC.offset;
 
         if (aC.shape == ColliderShape::Box && bC.shape == ColliderShape::Box) {
-            return aPos.x < bPos.x + bC.size.x && aPos.x + aC.size.x > bPos.x &&
-                   aPos.y < bPos.y + bC.size.y && aPos.y + aC.size.y > bPos.y;
+            return std::fabs(aPos.x - bPos.x) * 2.f < aC.size.x + bC.size.x &&
+                   std::fabs(aPos.y - bPos.y) * 2.f < aC.size.y + bC.size.y;
         }
         if (aC.shape == ColliderShape::Circle && bC.shape == ColliderShape::Circle) {
             return Math2D::Distance(aPos, bPos) < (aC.size.x + bC.size.x);
         }
-        // Box vs Circle
+        // Box vs Circle: nearest point of the box to the circle's centre
         const Collider2D& box    = (aC.shape == ColliderShape::Box) ? aC : bC;
         const Vec2&       boxPos = (aC.shape == ColliderShape::Box) ? aPos : bPos;
         const Collider2D& cir    = (aC.shape == ColliderShape::Circle) ? aC : bC;
         const Vec2&       cirPos = (aC.shape == ColliderShape::Circle) ? aPos : bPos;
 
-        float nearX = Math2D::Clamp(cirPos.x, boxPos.x, boxPos.x + box.size.x);
-        float nearY = Math2D::Clamp(cirPos.y, boxPos.y, boxPos.y + box.size.y);
+        float hw = box.size.x * 0.5f, hh = box.size.y * 0.5f;
+        float nearX = Math2D::Clamp(cirPos.x, boxPos.x - hw, boxPos.x + hw);
+        float nearY = Math2D::Clamp(cirPos.y, boxPos.y - hh, boxPos.y + hh);
         float dx = cirPos.x - nearX, dy = cirPos.y - nearY;
         return (dx * dx + dy * dy) < (cir.size.x * cir.size.x);
     }

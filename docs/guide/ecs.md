@@ -55,7 +55,7 @@ m_Registry.Destroy(e);
 | `Target` | `entity`, `position`, `hasTarget`, `radius` | AI targeting — entity or world position |
 | `Sprite` | `texture`, `tint`, `srcRect`, `origin`, `layer` | Drawn by RenderSystem2D |
 | `Animator` | `frames`, `fps`, `currentFrame`, `timer` | Driven by AnimationSystem |
-| `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `debugColor` | `debugColor` overrides F1 overlay color per-entity |
+| `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `debugColor` | **position + offset = centre**; Box spans ± size/2, Circle radius = size.x. `debugColor` overrides F1 overlay color |
 | `RigidBody2D` | `type` (Static/Dynamic/Kinematic), `density`, `friction`, `restitution` | Box2D body |
 | `AudioSource` | `soundId`, `volume`, `bus`, `playOnSpawn` | |
 | `Script` | `update` (lambda) | Input reading, state flags — not timers or spawning |
