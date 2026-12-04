@@ -1,6 +1,6 @@
 #include "resources/ResourceManager.hpp"
 #include "utils/Logger.hpp"
-#include <fstream>
+#include "platform/FileSystem.hpp"
 
 namespace Zhenzhu {
 
@@ -93,8 +93,14 @@ void ResourceManager::LoadTextureAsync(const std::string& id, std::function<void
         return;
     }
 
+    // Already loading: join that request instead of uploading a second copy (which would leak).
+    auto pending = m_PendingTextures.find(id);
+    if (pending != m_PendingTextures.end()) {
+        pending->second.push_back(std::move(onDone));
+        return;
+    }
+
     std::string path = m_Tracker->Resolve(id);
-    
     if (path.empty()) {
         LOG_WARN("ResourceManager: missing " + id + " -> fallback async");
         Texture2D fallback = m_TextureLoader.FallbackTexture();
@@ -103,41 +109,40 @@ void ResourceManager::LoadTextureAsync(const std::string& id, std::function<void
         return;
     }
 
+    m_PendingTextures[id].push_back(std::move(onDone));
+
+    // Worker thread: bytes only. FileSystem::ReadFile works inside the APK too.
     auto payload = [path]() -> std::any {
         RawBytes result;
         size_t dot = path.find_last_of('.');
-        if (dot != std::string::npos) {
-            result.ext = path.substr(dot);
-        }
-        
-        std::ifstream file(path, std::ios::binary);
-        if (file) {
-            file.seekg(0, std::ios::end);
-            size_t size = file.tellg();
-            file.seekg(0, std::ios::beg);
-            result.data.resize(size);
-            file.read(reinterpret_cast<char*>(result.data.data()), size);
-        }
+        if (dot != std::string::npos) result.ext = path.substr(dot);
+        std::string bytes = FileSystem::ReadFile(path);
+        result.data.assign(bytes.begin(), bytes.end());
         return result;
     };
 
-    auto callback = [this, id, onDone](RawBytes bytes) {
-        if (bytes.data.empty()) {
-            LOG_ERROR("ResourceManager async: file empty or not found");
-            Texture2D fallback = m_TextureLoader.FallbackTexture();
-            m_TextureCache[id] = fallback;
-            onDone(fallback);
-            return;
+    // Main thread: GPU upload, cache, then every waiting callback.
+    auto callback = [this, id](RawBytes bytes) {
+        Texture2D texture;
+        auto cached = m_TextureCache.find(id);
+        if (cached != m_TextureCache.end()) {
+            texture = cached->second;   // a sync LoadTexture got there first; keep that one
+        } else if (bytes.data.empty()) {
+            LOG_ERROR("ResourceManager async: file empty or not found for " + id);
+            texture = m_TextureLoader.FallbackTexture();
+            m_TextureCache[id] = texture;
+        } else {
+            Image img = LoadImageFromMemory(bytes.ext.c_str(), bytes.data.data(), (int)bytes.data.size());
+            texture = LoadTextureFromImage(img);
+            UnloadImage(img);
+            ApplyFilter(id, texture);
+            m_TextureCache[id] = texture;
+            LOG_DEBUG("ResourceManager: async loaded and cached texture " + id);
         }
 
-        Image img = LoadImageFromMemory(bytes.ext.c_str(), bytes.data.data(), bytes.data.size());
-        Texture2D texture = LoadTextureFromImage(img);
-        UnloadImage(img);
-        ApplyFilter(id, texture);
-
-        m_TextureCache[id] = texture;
-        LOG_DEBUG("ResourceManager: async loaded and cached texture " + id);
-        onDone(texture);
+        auto node = m_PendingTextures.extract(id);   // callbacks may start new loads; detach first
+        if (!node.empty())
+            for (auto& cb : node.mapped()) cb(texture);
     };
 
     m_Async->SubmitWithCallback<RawBytes>(payload, JobPriority::NORMAL, callback);
@@ -232,6 +237,7 @@ void ResourceManager::Clear() {
 
     m_TextureCache.clear();
     m_TextureLoader.ReleaseFallback();
+    m_PendingTextures.clear();
     m_FontCache.clear();
     m_SoundCache.clear();
     m_MusicCache.clear();

@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
+#include <functional>
+#include <vector>
 
 namespace Zhenzhu {
 
@@ -43,6 +45,8 @@ private:
     std::unordered_map<std::string, Sound> m_SoundCache;
     std::unordered_map<std::string, Music> m_MusicCache;
     std::unordered_map<std::string, Json> m_DataCache;
+    // Async texture loads in flight: id → callbacks waiting for it.
+    std::unordered_map<std::string, std::vector<std::function<void(Texture2D)>>> m_PendingTextures;
 
     TextureLoader m_TextureLoader;
     FontLoader m_FontLoader;
