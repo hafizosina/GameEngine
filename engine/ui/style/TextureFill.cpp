@@ -35,10 +35,11 @@ TextureFill::Mode TextureFill::ParseMode(const std::string& s, Mode fallback) {
 
 bool TextureFill::Draw(Renderer2D& r, ResourceManager& rm, const std::string& textureId, Rect dest) const {
     if (textureId.empty() || dest.w <= 0.f || dest.h <= 0.f) return false;
-    Texture2D tex = rm.LoadTexture(textureId);
-    if (tex.id == 0 || tex.width <= 0 || tex.height <= 0) return false;
+    TextureHandle tex  = rm.LoadTexture(textureId);
+    TextureInfo   info = rm.GetTextureInfo(tex);
+    if (info.width <= 0 || info.height <= 0) return false;
 
-    const float tw = (float)tex.width, th = (float)tex.height;
+    const float tw = (float)info.width, th = (float)info.height;
     const Rect  full = { 0.f, 0.f, tw, th };
     const Edges& b = border;
 

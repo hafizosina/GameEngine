@@ -37,6 +37,7 @@ void Application::Init(const std::string& gameRoot) {
     // ── Phase 3 ──────────────────────────────────────
     m_Input.Init(&m_Data.keybinds);
     m_Renderer.Init(m_Config.windowWidth, m_Config.windowHeight);
+    m_Renderer.SetTextureSource(&m_Resources);
 
     // ── Phase 5 ──────────────────────────────────────
     m_Audio.Init(&m_Data.settings);

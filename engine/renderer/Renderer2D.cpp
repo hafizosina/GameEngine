@@ -1,4 +1,5 @@
 #include "renderer/Renderer2D.hpp"
+#include "resources/ResourceManager.hpp"
 #include "utils/Logger.hpp"
 #include <raylib.h>
 #include <rlgl.h>
@@ -175,6 +176,57 @@ void Renderer2D::EndCamera() {
 void Renderer2D::SetClearColor(Color4 color) {
     m_ClearColor = color;
 }
+
+// ── TextureHandle overloads ───────────────────────────────────────────────────────────────────
+// Resolved per draw (an index + generation compare into the slot vector, no allocation), so a
+// handle unloaded mid-frame draws the fallback rather than a freed GL id.
+
+bool Renderer2D::Resolve(TextureHandle h, Texture2D& out) {
+    if (!m_Resources) return false;
+    out = m_Resources->ResolveTexture(h);
+    return out.id != 0;
+}
+
+Vec2 Renderer2D::GetTextureSize(TextureHandle h) {
+    Texture2D t;
+    if (!Resolve(h, t)) return { 0.f, 0.f };
+    return { (float)t.width, (float)t.height };
+}
+
+void Renderer2D::DrawSprite(TextureHandle h, Vec2 pos, Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawSprite(t, pos, tint);
+}
+
+void Renderer2D::DrawTexture(TextureHandle h, Rect dest, Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawTexture(t, dest, tint);
+}
+
+void Renderer2D::DrawNineSlice(TextureHandle h, float left, float top, float right, float bottom,
+                               Rect dest, float scale, Color4 tint, bool fillCenter, bool tiled) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawNineSlice(t, left, top, right, bottom, dest, scale, tint, fillCenter, tiled);
+}
+
+void Renderer2D::DrawTextureRegion(TextureHandle h, Rect src, Rect dest, Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawTextureRegion(t, src, dest, tint);
+}
+
+void Renderer2D::DrawTextureTiled(TextureHandle h, Rect src, Rect dest, float tileW, float tileH,
+                                  Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawTextureTiled(t, src, dest, tileW, tileH, tint);
+}
+
+void Renderer2D::DrawSpriteEx(TextureHandle h, Rect src, Vec2 pos, Vec2 origin,
+                              float rotation, float scale, Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawSpriteEx(t, src, pos, origin, rotation, scale, tint);
+}
+
+// ── Texture2D versions ────────────────────────────────────────────────────────────────────────
 
 void Renderer2D::DrawSprite(Texture2D tex, Vec2 pos, Color4 tint) {
     ::DrawTexture(tex, (int)pos.x, (int)pos.y, ToRL(tint));

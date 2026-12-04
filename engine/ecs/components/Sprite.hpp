@@ -1,7 +1,6 @@
 #pragma once
-#include <raylib.h>
+#include "resources/Handle.hpp"
 #include <cstdint>
-#include "renderer/Renderer2D.hpp"
 #include "utils/Math2D.hpp"
 
 namespace Zhenzhu {
@@ -10,7 +9,7 @@ namespace Zhenzhu {
 // `layer`, then world y (interpolated position.y + `sortOffset`; larger y = in front), then
 // texture, then entity id, so equal keys never swap from one frame to the next.
 struct Sprite {
-    Texture2D texture    = {};
+    TextureHandle texture;                    // ResourceManager::LoadTexture; null/stale = fallback
     Rect      src        = {0, 0, 0, 0};      // {0,0,0,0} = use full texture
     Vec2      origin     = {0.f, 0.f};         // pivot for rotation/scale
     float     rotation   = 0.f;               // degrees, added to Transform2D rotation

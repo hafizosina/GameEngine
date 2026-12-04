@@ -4,6 +4,8 @@
 #include "ecs/components/Transform2D.hpp"
 #include "ecs/components/Interpolation.hpp"
 #include "renderer/RenderQueue.hpp"
+#include "resources/ResourceManager.hpp"
+#include "core/ServiceLocator.hpp"
 
 namespace Zhenzhu {
 
@@ -14,7 +16,10 @@ public:
     // alpha = Timer::GetAlpha(): entities with Interpolation are drawn between their last two
     // fixed-step positions. 1 = draw the latest simulated position. The sort y uses the same
     // interpolated position, so order and image always agree.
+    // A Sprite with src {0,0,0,0} draws its whole texture; the size comes from the
+    // ResourceManager (ServiceLocator), so culling sees the real extent.
     void Submit(Registry& reg, RenderQueue& queue, float alpha = 1.f) {
+        auto* resources = ServiceLocator::Get<ResourceManager>();
         auto view = reg.View<Transform2D, Sprite>();
         for (auto [entity, transform, sprite] : view.each()) {
             if (!sprite.visible) continue;
@@ -27,10 +32,10 @@ public:
             }
 
             Rect src = sprite.src;
-            if (src.w == 0.f && src.h == 0.f)
-                src = {0.f, 0.f,
-                       (float)sprite.texture.width,
-                       (float)sprite.texture.height};
+            if (src.w == 0.f && src.h == 0.f && resources) {
+                TextureInfo info = resources->GetTextureInfo(sprite.texture);
+                src = {0.f, 0.f, (float)info.width, (float)info.height};
+            }
 
             SpriteDraw d;
             d.texture  = sprite.texture;

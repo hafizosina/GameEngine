@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <unordered_map>
-#include <raylib.h>
+#include "resources/Handle.hpp"
 
 namespace Zhenzhu {
 
@@ -25,7 +25,7 @@ inline int LocalCoord(int tile, int chunkSize) {
 struct TerrainInfo {
     bool      passable    = true;
     int       priority    = 0;      // autotiler z-order: higher renders on top
-    Texture2D tileset     = {};     // 4×4 sheet of 16 bitmask variants
+    TextureHandle tileset;          // 4×4 sheet of 16 bitmask variants (null = not drawn)
     int       tilesetCols = 4;      // always 4 for dual-grid autotile sheets
 };
 

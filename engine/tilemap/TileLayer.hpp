@@ -17,7 +17,7 @@ struct TileLayer {
     std::unordered_map<TerrainType, std::map<ivec2, VisualChunk>> terrainVisuals;
 
     // NON-AUTOTILED: direct TileID placement (decorations, props)
-    Texture2D              tileset     = {};
+    TextureHandle          tileset;                 // null = layer not drawn
     int                    tilesetCols = 4;
     std::map<ivec2, VisualChunk> visualChunks;
 };

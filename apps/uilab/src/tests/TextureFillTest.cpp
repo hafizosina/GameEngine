@@ -189,8 +189,8 @@ public:
         auto* rm = ServiceLocator::Get<ResourceManager>();
         auto  texInfo = [rm](const char* id) {
             if (!rm) return std::string("?");
-            Texture2D t = rm->LoadTexture(id);
-            return t.id ? std::to_string(t.width) + "x" + std::to_string(t.height) : std::string("NOT LOADED");
+            TextureInfo t = rm->GetTextureInfo(rm->LoadTexture(id));
+            return t.fallback ? std::string("NOT LOADED") : std::to_string(t.width) + "x" + std::to_string(t.height);
         };
         std::string seen;
         for (int i = 0; i < kDemoCount; ++i)

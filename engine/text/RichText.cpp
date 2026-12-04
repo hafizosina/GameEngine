@@ -174,11 +174,12 @@ void DrawRichText(const RichLayout& layout, Vec2 o, Font font, Renderer2D& r,
         Rect b = { o.x + p.box.x, o.y + p.box.y, p.box.w, p.box.h };
         if (!p.image.empty()) {
             if (!resources) continue;
-            Texture2D tex = resources->LoadTexture(p.image);
-            if (tex.id == 0 || tex.width <= 0 || tex.height <= 0) continue;
-            float s  = std::min(b.w / (float)tex.width, b.h / (float)tex.height);
-            float dw = (float)tex.width * s, dh = (float)tex.height * s;
-            r.DrawTextureRegion(tex, { 0.f, 0.f, (float)tex.width, (float)tex.height },
+            TextureHandle tex = resources->LoadTexture(p.image);
+            TextureInfo   ti  = resources->GetTextureInfo(tex);
+            if (ti.width <= 0 || ti.height <= 0) continue;
+            float s  = std::min(b.w / (float)ti.width, b.h / (float)ti.height);
+            float dw = (float)ti.width * s, dh = (float)ti.height * s;
+            r.DrawTextureRegion(tex, { 0.f, 0.f, (float)ti.width, (float)ti.height },
                                 { b.x + (b.w - dw) * 0.5f, b.y + (b.h - dh) * 0.5f, dw, dh },
                                 { 255, 255, 255, p.color.a });
         } else {

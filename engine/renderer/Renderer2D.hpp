@@ -1,15 +1,21 @@
 #pragma once
 #include "utils/Math2D.hpp"
+#include "resources/Handle.hpp"
 #include <raylib.h>
 #include <string>
 #include <vector>
 
 namespace Zhenzhu {
 
+class ResourceManager;
+
 class Renderer2D {
 public:
     void Init(int gameW = 1280, int gameH = 720);
     void Shutdown();
+    // Where TextureHandle draws resolve their texture (Application wires its ResourceManager).
+    // Without one, handle draws are no-ops.
+    void SetTextureSource(ResourceManager* resources) { m_Resources = resources; }
 
     // Offset of the game viewport on the actual screen (non-zero when letterboxed).
     Vec2  GetViewportOffset() const { return {m_OffsetX, m_OffsetY}; }
@@ -60,7 +66,24 @@ public:
     FrameStats&       Stats()       { return m_Stats; }
     const FrameStats& Stats() const { return m_Stats; }
 
-    // Sprites
+    // ── Sprites by TextureHandle (what engine systems, UI and game code use) ─────────────────
+    // Each resolves the handle through the texture source at draw time: a stale or null handle
+    // draws the fallback checker, never a freed or reused GPU texture. Same parameters as the
+    // Texture2D versions below.
+    Vec2 GetTextureSize(TextureHandle tex);   // fallback's size for a stale / null handle
+    void DrawSprite(TextureHandle tex, Vec2 pos, Color4 tint = {255, 255, 255, 255});
+    void DrawTexture(TextureHandle tex, Rect dest, Color4 tint = {255, 255, 255, 255});
+    void DrawNineSlice(TextureHandle tex, float left, float top, float right, float bottom,
+                       Rect dest, float scale = 1.f, Color4 tint = {255, 255, 255, 255},
+                       bool fillCenter = true, bool tiled = false);
+    void DrawTextureRegion(TextureHandle tex, Rect src, Rect dest,
+                           Color4 tint = {255, 255, 255, 255});
+    void DrawTextureTiled(TextureHandle tex, Rect src, Rect dest, float tileW, float tileH,
+                          Color4 tint = {255, 255, 255, 255});
+    void DrawSpriteEx(TextureHandle tex, Rect src, Vec2 pos, Vec2 origin,
+                      float rotation, float scale, Color4 tint = {255, 255, 255, 255});
+
+    // ── Sprites by raylib texture (renderer layer: render targets, the handle overloads) ──────
     void DrawSprite(Texture2D tex, Vec2 pos,
                     Color4 tint = {255, 255, 255, 255});
     void DrawTexture(Texture2D tex, Rect dest,
@@ -113,6 +136,9 @@ public:
                          float spacing, Color4 color, float alignX = 0.5f, float alignY = 0.5f);
 
 private:
+    bool Resolve(TextureHandle h, Texture2D& out);
+
+    ResourceManager* m_Resources = nullptr;
     Color4          m_ClearColor{20, 20, 25, 255};
     FrameStats      m_Stats;
     RenderTexture2D m_RenderTex  = {};

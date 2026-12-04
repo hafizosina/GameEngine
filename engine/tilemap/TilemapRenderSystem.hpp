@@ -40,7 +40,8 @@ private:
             if (visIt == layer.terrainVisuals.end()) continue;
 
             const TerrainInfo& info = map.terrainRegistry.at(terrainT);
-            int texTileSize = (info.tileset.width > 0) ? info.tileset.width / info.tilesetCols : 32;
+            if (!info.tileset.IsValid()) continue;   // no tileset assigned
+            int texTileSize = TexTileSize(r, info.tileset, info.tilesetCols);
             float scale = (float)map.tileSize / (float)texTileSize;
 
             RenderVisualChunks(visIt->second, info.tileset, info.tilesetCols, texTileSize,
@@ -51,18 +52,26 @@ private:
     // Render non-autotiled layer using the layer's own tileset.
     void RenderManualLayer(TileLayer& layer, const TileMap& map,
                            const Rect& worldRect, Renderer2D& r) {
-        int texTileSize = (layer.tileset.width > 0) ? layer.tileset.width / layer.tilesetCols : 32;
+        if (!layer.tileset.IsValid()) return;   // no tileset assigned
+        int texTileSize = TexTileSize(r, layer.tileset, layer.tilesetCols);
         float scale = (float)map.tileSize / (float)texTileSize;
         RenderVisualChunks(layer.visualChunks, layer.tileset, layer.tilesetCols,
                            texTileSize, scale, map.tileSize, worldRect, r);
     }
 
+    // Source tile size in texture pixels. A stale handle resolves to the fallback checker, which
+    // still gives a usable (if tiny) size, so the layer draws magenta instead of vanishing.
+    static int TexTileSize(Renderer2D& r, TextureHandle tileset, int tilesetCols) {
+        int w = (int)r.GetTextureSize(tileset).x;
+        return (w > 0 && tilesetCols > 0) ? std::max(1, w / tilesetCols) : 32;
+    }
+
     // Shared render loop: iterates only the chunks that fall within worldRect.
     void RenderVisualChunks(const std::map<ivec2, VisualChunk>& chunks,
-                            Texture2D tileset, int tilesetCols, int texTileSize,
+                            TextureHandle tileset, int tilesetCols, int texTileSize,
                             float scale, int tileSize,
                             const Rect& worldRect, Renderer2D& r) {
-        if (tileset.id == 0) return;  // tileset not loaded
+        if (!tileset.IsValid()) return;  // no tileset assigned
 
         // Tile range visible on screen
         int minTX = (int)std::floor(worldRect.x / tileSize) - 1;

@@ -40,7 +40,7 @@ bool RenderQueue::SubmitSprite(const SpriteDraw& sprite, int16_t layer, float so
     cmd.kind           = DrawKind::Sprite;
     cmd.payload.sprite = sprite;
     m_Commands.push_back(cmd);
-    m_Order.push_back(DrawSortKey::Make(layer, sortY, sprite.texture.id, tiebreak, index));
+    m_Order.push_back(DrawSortKey::Make(layer, sortY, sprite.texture.index, tiebreak, index));
     return true;
 }
 

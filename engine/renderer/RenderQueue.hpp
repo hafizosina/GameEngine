@@ -17,7 +17,7 @@ namespace Zhenzhu {
 //   renderSystem.Submit(reg, queue, alpha);           // + any other producer
 //   queue.Flush(renderer);                            // sort + draw, inside BeginMode2D
 //
-// Order (back to front): layer → y (+ sortOffset; larger y in front, top-down) → texture id
+// Order (back to front): layer → y (+ sortOffset; larger y in front, top-down) → texture slot
 // (keeps raylib batching among equal y) → tiebreak (caller-chosen stable id, e.g. entity id) →
 // submission index. Equal keys therefore never reorder from frame to frame.
 //
@@ -31,8 +31,11 @@ enum class DrawKind : uint8_t {
 
 // One textured quad. Same parameters as Renderer2D::DrawSpriteEx, flips applied at draw time.
 // Plain, trivially copyable data so it can live in the payload union.
+// The texture is a handle, resolved at Flush (draw time): a texture unloaded between submit and
+// flush then draws the fallback instead of a freed GL id. Resolving is an index + generation
+// compare per command, no allocation; the handle is also 12 bytes smaller than a Texture2D.
 struct SpriteDraw {
-    Texture2D texture;
+    TextureHandle texture;
     Rect      src;        // texture pixels, w/h > 0
     Vec2      pos;        // world position of the pivot
     Vec2      origin;     // pivot inside the drawn rect
@@ -55,15 +58,15 @@ union DrawPayload {
 
 struct DrawSortKey {
     uint64_t primary   = 0;   // layer (biased to unsigned) << 32 | order-preserving bits of y
-    uint64_t secondary = 0;   // texture id << 32 | tiebreak
+    uint64_t secondary = 0;   // texture slot index << 32 | tiebreak
     uint32_t index     = 0;   // submission index: last resort, makes the order total
 
     // Pure function of the inputs; exposed for tests.
-    static DrawSortKey Make(int16_t layer, float sortY, uint32_t textureId,
+    static DrawSortKey Make(int16_t layer, float sortY, uint32_t textureSlot,
                             uint32_t tiebreak, uint32_t index) {
         DrawSortKey k;
         k.primary   = ((uint64_t)(uint16_t)((int32_t)layer + 32768) << 32) | OrderedBits(sortY);
-        k.secondary = ((uint64_t)textureId << 32) | tiebreak;
+        k.secondary = ((uint64_t)textureSlot << 32) | tiebreak;
         k.index     = index;
         return k;
     }
