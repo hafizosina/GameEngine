@@ -213,9 +213,9 @@ namespace Zhenzhu::SpawnTypes {
 }
 
 // OnEnter — register each type handler once
-m_SpawnSystem.Register(SpawnTypes::BULLET,
+m_World.Add<SpawnSystem>(Phase::FrameInput).Register(SpawnTypes::BULLET,
     [this, rm](Registry& reg, entt::entity, Vec2 origin, Vec2 dir) {
-        CreateBullet(reg, rm, m_PoolManager, origin, dir);
+        CreateBullet(reg, rm, m_World.pools, origin, dir);
     });
 
 // Entity creation — set typeId once
@@ -231,7 +231,7 @@ q.Push(origin, direction);
 - Acquire from an `ObjectPool` directly in scene `Update()` or in Script lambdas
 - Let components hold `ObjectPool<T>*` pointers — pool references belong in handler lambdas
 
-**Pool ownership rule:** `PoolManager m_PoolManager` lives in the scene. Handler lambdas
+**Pool ownership rule:** pools live in the scene's World (`m_World.pools`). Handler lambdas
 capture `this`. The only pool pointer on an entity is `PooledBullet` (or equivalent), stored
 on the *spawned* entity for self-contained cleanup — never on the spawner.
 

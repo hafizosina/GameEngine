@@ -40,6 +40,11 @@ Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` 
 
 Guide: [../guide/ui.md](../guide/ui.md).
 
+**`World` (review item A5, 2026-12-05).** `engine/world/World.{hpp,cpp}`: every scene owns a `World`
+(registry, pools, systems in phases `Fixed*` / `Frame*`); `GameplayScene` registers its systems by phase
+and has no system members. The Box2D world (physics step 3) goes in the marked slot. Not yet checked
+by running `./build/MyGame` by eye. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
+
 ---
 
 ## Verified
@@ -80,6 +85,6 @@ dialog that replaces the missing soft keyboard. The x86_64 emulator can't run th
 ## Testing
 
 Two automated tests: `./build/UILab --selftest` (UI, needs a display) and `./build/EngineTests`
-(headless, `scons app=tests`; scene manager and collision so far, see `docs/guide/build.md`; ASan
+(headless, `scons app=tests`; scene manager, collision and `World` so far, see `docs/guide/build.md`; ASan
 variant via `sanitize=1`). Everything else is "it compiles, then run `./build/MyGame` (or the APK)
 and look at it". Budget for manual verification in any plan.

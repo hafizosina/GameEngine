@@ -151,10 +151,10 @@ namespace Zhenzhu::SpawnTypes {
 
 ```cpp
 // OnEnter — register pool + handler once
-m_PoolManager.Register<Bullet>("bullets", poolSize);
-m_SpawnSystem.Register(SpawnTypes::BULLET,
+m_World.pools.Register<Bullet>("bullets", poolSize);
+m_World.Add<SpawnSystem>(Phase::FrameInput).Register(SpawnTypes::BULLET,
     [this, rm](Registry& reg, entt::entity /*spawner*/, Vec2 origin, Vec2 dir) {
-        CreateBullet(reg, rm, m_PoolManager, origin, dir);
+        CreateBullet(reg, rm, m_World.pools, origin, dir);
     });
 ```
 
@@ -172,7 +172,7 @@ for (int i = 0; i < pellets; ++i) {
 // SpawnSystem processes all entries this frame, then calls Clear() automatically
 ```
 
-**Pool ownership:** Pools live in the scene as `PoolManager m_PoolManager`. Handler lambdas
+**Pool ownership:** Pools live in the scene's World as `m_World.pools`. Handler lambdas
 capture `this`. Components never hold pool references — only `PooledBullet` on the spawned
 entity holds a back-reference for self-contained cleanup:
 
@@ -195,41 +195,61 @@ auto cleanup = [](entt::registry& r, entt::entity e) {
 
 ---
 
-## System Update Order
+## Systems and the `World`
+
+A scene's simulation lives in its `World` (`engine/world/World.hpp`, member `m_World` of `Scene`):
+the `registry` (`m_Registry` is a reference to it), the object `pools`, and the systems, grouped into
+**phases**. Register each system once in `OnEnter`; the scene's `FixedUpdate` / `Update` run them.
+
+| Phase | Runs from | Put here |
+|---|---|---|
+| `FixedControl` | `World::FixedUpdate` (fixed step) | intent → velocity: sensors, AI, spawn waves |
+| `FixedPhysics` | | movement, solid push-out (the Box2D step, once it exists) |
+| `FixedContacts` | | `CollisionSystem2D` → `Contacts` |
+| `FixedGameplay` | | damage, timers, combat |
+| `FixedLate` | | cleanup, despawn |
+| `FrameInput` | `World::Update` (once per frame) | scripts reading "pressed this frame", `SpawnSystem` |
+| `FrameAnimation` | | animation players |
+| `FrameCamera` | | camera follow (interpolated) |
+| `FrameEffects` | | particles, tweens, shake |
+
+`World::FixedUpdate` always runs `InterpolationSystem::Snapshot` first, then the fixed phases in
+order; `World::Update` runs only the frame phases. Inside a phase, systems run in the order added.
 
 ```cpp
-#include "ecs/systems/TimerSystem.hpp"
-#include "ecs/systems/ScriptSystem.hpp"
-#include "ecs/systems/SpawnSystem.hpp"
-#include "ecs/systems/SensorSystem.hpp"
-#include "ecs/systems/FSMSystem.hpp"
-#include "ecs/systems/MovementSystem2D.hpp"
-#include "ecs/systems/SolidCollisionSystem.hpp"
-#include "ecs/systems/WallCollisionSystem.hpp"
-#include "ecs/systems/CollisionSystem2D.hpp"
-#include "ecs/systems/DamageOnContactSystem.hpp"
-#include "ecs/systems/AnimationSystem.hpp"
-#include "ecs/systems/HealthSystem.hpp"
-#include "ecs/systems/RenderSystem2D.hpp"
+#include "ecs/systems/ScriptSystem.hpp"   // … one include per system
 
-// In Update():
-m_TimerSys.Update(m_Registry, dt);      // 0. fire timeouts (bullet lifetimes, cooldowns)
-m_ScriptSys.Update(m_Registry, dt);     // 1. input → velocity, Push() to SpawnQueue
-m_SpawnSys.Update(m_Registry);          // 2. dispatch SpawnQueue entries
-m_SensorSys.Update(m_Registry);         // 3. populate Sensor::hits (AI reads this)
-m_FSMSys.Update(m_Registry, dt);        // 4. AI reads sensors, sets Velocity2D
-// m_GOAPSys.Update(m_Registry, dt);    //    use FSM or GOAP or UtilityAI — not all three
-// m_UtilSys.Update(m_Registry, dt);
-m_MoveSys.Update(m_Registry, dt);       // 5. apply velocity → advance positions
-m_SolidSys.Update(m_Registry);          // 6. push solid entities out of each other
-// m_WallSys.Update(m_Registry);        //    or use WallCollisionSystem<IsWall>
-m_CollisionSys.Update(m_Registry);      // 7. populate Contacts for IsTrigger entities
-m_DamageSys.Update(m_Registry);         // 8. apply DealsDamage via Contacts
-m_AnimSys.Update(m_Registry, dt);
-m_HealthSys.Update(m_Registry);
+void MyScene::OnEnter() {
+    m_World.pools.Register<Bullet>("bullets", poolSize);
 
+    m_World.Add<ScriptSystem>(Phase::FrameInput);
+    m_World.Add<SpawnSystem> (Phase::FrameInput).Register(SpawnTypes::BULLET, /* handler */);
+    m_World.Add<SensorSystem>         (Phase::FixedControl);
+    m_World.Add<FSMSystem>            (Phase::FixedControl);   // FSM or GOAP or UtilityAI
+    m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);
+    m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);   // or WallCollisionSystem<IsWall>
+    m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);
+    m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);
+    m_World.Add<TimerSystem>          (Phase::FixedGameplay);
+}
+
+void MyScene::OnExit() { m_World.Clear(); }   // systems, then entities, then pools
+```
+
+- `Add<S>(phase, ctorArgs...)` returns the system, for wiring (`SpawnSystem::Register`).
+  `Find<S>()` returns the first `S` (phase order) or `nullptr`.
+- **Any class with an `Update` works**, no base class: the adapter calls `Update(World&, float)`,
+  `Update(Registry&, float)` or `Update(Registry&)`, whichever exists. Take `World&` when the system
+  needs the pools (or later the physics world) — see `game/src/systems/EnemySpawnerSystem.hpp`.
+- The scene's defaults call `m_World.FixedUpdate(step)` / `m_World.Update(dt)`. A scene that
+  overrides `Update` (for HUD, camera, aim) calls `m_World.Update(dt)` itself.
+- Debug builds: the F3 profiler shows one row per non-empty phase (`Fixed/Physics`, `Frame/Input`, …).
+- Presentation is **not** in the World: render systems, `RenderQueue`, camera, tilemap and HUD stay on
+  the scene.
+
+```cpp
 // In Render(): submit, then flush inside BeginMode2D / EndMode2D (between the tile passes):
 m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));       // culling rect
-m_RenderSys.Submit(m_Registry, m_RenderQueue, timer->GetAlpha());
+m_RenderSys.Submit(m_Registry, m_RenderQueue, m_World.Alpha());
 m_RenderQueue.Flush(*renderer);                                  // sorted: layer, y, texture, id
 ```

@@ -80,11 +80,16 @@ Logger → DataManager → Window → AsyncManager → AssetTracker → Resource
 
 ```
 Timer::Tick (dt ≤ 0.1 s) → InputManager::Update → AsyncManager::Flush
-→ 0..5 × SceneManager::FixedUpdate(1/60)   simulation: movement, collision, AI, damage, game timers
-→ SceneManager::Update(dt)                 per frame: input ("pressed"), camera, animation, UI
+→ 0..5 × SceneManager::FixedUpdate(1/60)   simulation → World::FixedUpdate: Interpolation snapshot,
+                                           then FixedControl → FixedPhysics → FixedContacts
+                                           → FixedGameplay → FixedLate
+→ SceneManager::Update(dt)                 per frame → scene code (HUD, camera) + World::Update:
+                                           FrameInput → FrameAnimation → FrameCamera → FrameEffects
 → Renderer2D::Begin { SceneManager::Render (lerp by Timer::GetAlpha), overlays } → End → UI pass
 ```
 Read "pressed this frame" input in `Update`, never in `FixedUpdate` (a frame has 0, 1 or 2+ steps).
+Systems live in the scene's `World` (`engine/world/`), registered once per phase in `OnEnter` with
+`m_World.Add<S>(Phase::…)`; pools are `m_World.pools`. See `docs/guide/ecs.md` § World.
 Anything the simulation moves draws interpolated: `Interpolation` component, `InterpolationSystem`.
 
 ## Coordinate spaces — the usual source of bugs

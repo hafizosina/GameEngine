@@ -176,8 +176,8 @@ class PoolManager {
     void Clear();
 };
 ```
-`ObjectPool<T>` has `Acquire()` / `Release(T*)` / `PreWarm(n)`. Pools are owned by the scene, never by a
-component — components hold a raw `ObjectPool<T>*` plus the object pointer (see `PooledBullet` in
+`ObjectPool<T>` has `Acquire()` / `Release(T*)` / `PreWarm(n)`. Pools are owned by the scene's `World`
+(`m_World.pools`), never by a component — components hold a raw `ObjectPool<T>*` plus the object pointer (see `PooledBullet` in
 `04-game-layer.md`).
 
 ---
@@ -255,6 +255,37 @@ struct FSMTransition { StateID from /*FSM_NULL_STATE = any*/, to; FSMCondition c
 | `RenderSystem2D` | `Submit(Registry&, RenderQueue&, float alpha = 1)` | submits visible `Transform2D + Sprite` (interpolated by alpha) to a `RenderQueue`; sort key `Sprite::layer`, `y + Sprite::sortOffset`, texture, entity id |
 
 There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed.
+
+---
+
+## world/ — registry, pools and the phased system schedule
+
+```cpp
+enum class Phase : uint8_t {
+    FixedControl, FixedPhysics, FixedContacts, FixedGameplay, FixedLate,   // World::FixedUpdate
+    FrameInput, FrameAnimation, FrameCamera, FrameEffects,                 // World::Update
+    Count };
+const char* PhaseName(Phase);                       // "Fixed/Control", … (profiler rows)
+
+class World {
+    Registry    registry;
+    PoolManager pools;
+    // PhysicsWorld2D physics;   ← physics step 3
+    template<typename S, typename... A> S& Add(Phase, A&&... ctorArgs);   // runs after the phase's others
+    template<typename S> S* Find();                 // first S in phase order, or nullptr
+    std::size_t SystemCount(Phase) const;
+    void  FixedUpdate(float step);  // InterpolationSystem::Snapshot, then Fixed* phases in order
+    void  Update(float dt);         // Frame* phases in order (never a fixed phase)
+    float Alpha() const;            // Timer::GetAlpha(); 1 without a Timer service
+    void  Clear();                  // systems, then registry, then pools
+    void  SetProfiler(FrameProfiler*);   // set by SceneManager in debug builds
+};
+```
+Systems are stored per phase as `unique_ptr<SystemBase>` (one virtual `Run(World&, float)`).
+`SystemHolder<S>::Run` calls whichever of `Update(World&, float)`, `Update(Registry&, float)`,
+`Update(Registry&)` `S` has (`if constexpr (requires …)`; anything else is a `static_assert`), so engine
+systems need no base class. Debug builds add one F3 profiler row per non-empty phase (`Fixed/Physics`, …),
+nested inside the existing `Fixed` / `Scene` rows. Design: `docs/design/world.md`.
 
 ---
 
@@ -399,14 +430,20 @@ Buses: `master`, `sfx`, `music`; effective volume = bus × master. `MusicPlayer`
 class Scene {
     virtual void OnEnter() = 0;   virtual void OnExit() = 0;
     virtual void OnPause() {}     virtual void OnResume() {}
-    virtual void Update(float dt) = 0;   virtual void Render() = 0;
+    virtual void FixedUpdate(float step) { m_World.FixedUpdate(step); }
+    virtual void Update(float dt)        { m_World.Update(dt); }   // overriders call m_World.Update
+    virtual void Render() = 0;    virtual void RenderUI() {}
     virtual bool HandleBack() { return false; }        // Android back button
-    virtual Registry* GetRegistry() { return &m_Registry; }   // used by debug overlays
-protected: Registry m_Registry;
+    virtual Registry* GetRegistry() { return &m_World.registry; }   // used by debug overlays
+    World& GetWorld();
+protected:
+    World     m_World;
+    Registry& m_Registry = m_World.registry;           // shorthand
 };
 
 class SceneManager {
-    void Init(); void Shutdown(); void Update(float dt); void Render();
+    void Init(); void Shutdown(); void FixedUpdate(float step); void Update(float dt); void Render();
+    void SetProfiler(FrameProfiler*);   // debug: handed to the top scene's World each update
     void Switch(std::unique_ptr<Scene>, std::unique_ptr<SceneTransition> = nullptr);
     void Push  (std::unique_ptr<Scene>, std::unique_ptr<SceneTransition> = nullptr);
     void Pop   (std::unique_ptr<SceneTransition> = nullptr);

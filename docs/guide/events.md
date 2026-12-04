@@ -84,14 +84,13 @@ public:
     void OnRelease() override {}   // optional cleanup when returned
 };
 
-// --- In scene .hpp ---
-PoolManager m_PoolManager;
+// --- The scene's World owns the pools: m_World.pools ---
 
 // --- In OnEnter ---
-m_PoolManager.Register<Bullet>("bullets", /*preWarmCount*/ 32);
+m_World.pools.Register<Bullet>("bullets", /*preWarmCount*/ 32);
 
 // --- In a factory or SpawnSystem handler ---
-auto* pool  = m_PoolManager.Get<Bullet>("bullets");
+auto* pool  = m_World.pools.Get<Bullet>("bullets");
 Bullet* obj = pool->Acquire();
 obj->entity = reg.CreateEntity();
 // ... emplace components ...
@@ -100,9 +99,8 @@ obj->entity = reg.CreateEntity();
 pool->Release(obj);
 reg.Destroy(obj->entity);
 
-// --- In OnExit --- destroy entities before clearing pools
-for (auto e : m_Registry.View<IsBullet>()) m_Registry.Destroy(e);
-m_PoolManager.Clear();
+// --- In OnExit --- World::Clear destroys entities before clearing pools
+m_World.Clear();
 ```
 
 > Prefer using `SpawnSystem` + handler lambdas (see [ecs.md](ecs.md)) rather than acquiring
