@@ -7,6 +7,8 @@
 
 namespace Zhenzhu {
 
+struct FrameProfiler;
+
 // Owns the scene stack.
 //
 // Switch / Push / Pop never change the stack when called. They queue the operation, and the queue
@@ -51,6 +53,9 @@ public:
     // Returns true if the scene handled it (caller should NOT quit).
     bool HandleBack();
 
+    // Debug: the top scene's World reports one profiler row per phase (F3). Null = off.
+    void SetProfiler(FrameProfiler* profiler) { m_Profiler = profiler; }
+
 private:
     enum class Op { Switch, Push, Pop };
 
@@ -71,6 +76,7 @@ private:
     std::unique_ptr<SceneTransition> m_Transition;
     bool                             m_FrontWaiting    = false;
     bool                             m_MidpointReached = false;
+    FrameProfiler*                   m_Profiler        = nullptr;
 };
 
 } // namespace Zhenzhu

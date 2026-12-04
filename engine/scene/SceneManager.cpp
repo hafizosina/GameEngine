@@ -21,8 +21,10 @@ void SceneManager::Shutdown() {
 }
 
 void SceneManager::FixedUpdate(float step) {
-    if (!m_Stack.empty())
+    if (!m_Stack.empty()) {
+        m_Stack.back()->GetWorld().SetProfiler(m_Profiler);
         m_Stack.back()->FixedUpdate(step);
+    }
 }
 
 void SceneManager::Update(float dt) {
@@ -30,8 +32,10 @@ void SceneManager::Update(float dt) {
     if (m_Transition)
         m_Transition->Update(dt);
 
-    if (!m_Stack.empty())
+    if (!m_Stack.empty()) {
+        m_Stack.back()->GetWorld().SetProfiler(m_Profiler);
         m_Stack.back()->Update(dt);
+    }
 
     ProcessQueue();
 }

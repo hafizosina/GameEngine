@@ -51,6 +51,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/audio/*.cpp"
     "engine/scene/*.cpp"
     "engine/scene/transitions/*.cpp"
+    "engine/world/*.cpp"
     "engine/ui/*.cpp"
     "engine/ui/core/*.cpp"
     "engine/ui/style/*.cpp"
