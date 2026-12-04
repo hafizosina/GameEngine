@@ -3,15 +3,18 @@
 #include "ecs/components/Sprite.hpp"
 #include "ecs/components/Transform2D.hpp"
 #include "ecs/components/Interpolation.hpp"
-#include "renderer/Renderer2D.hpp"
+#include "renderer/RenderQueue.hpp"
 
 namespace Zhenzhu {
 
+// Submits every visible Transform2D + Sprite into a RenderQueue; the queue culls, sorts
+// (Sprite::layer → y + sortOffset → texture → entity id) and draws on Flush.
 class RenderSystem2D {
 public:
     // alpha = Timer::GetAlpha(): entities with Interpolation are drawn between their last two
-    // fixed-step positions. 1 = draw the latest simulated position.
-    void Render(Registry& reg, Renderer2D& renderer, float alpha = 1.f) {
+    // fixed-step positions. 1 = draw the latest simulated position. The sort y uses the same
+    // interpolated position, so order and image always agree.
+    void Submit(Registry& reg, RenderQueue& queue, float alpha = 1.f) {
         auto view = reg.View<Transform2D, Sprite>();
         for (auto [entity, transform, sprite] : view.each()) {
             if (!sprite.visible) continue;
@@ -29,15 +32,18 @@ public:
                        (float)sprite.texture.width,
                        (float)sprite.texture.height};
 
-            if (sprite.flipX) { src.x += src.w; src.w = -src.w; }
-            if (sprite.flipY) { src.y += src.h; src.h = -src.h; }
-
-            renderer.DrawSpriteEx(
-                sprite.texture, src,
-                pos, sprite.origin,
-                rot + sprite.rotation,
-                sprite.scale, sprite.tint
-            );
+            SpriteDraw d;
+            d.texture  = sprite.texture;
+            d.src      = src;
+            d.pos      = pos;
+            d.origin   = sprite.origin;
+            d.rotation = rot + sprite.rotation;
+            d.scale    = sprite.scale;
+            d.tint     = sprite.tint;
+            d.flipX    = sprite.flipX;
+            d.flipY    = sprite.flipY;
+            queue.SubmitSprite(d, sprite.layer, pos.y + sprite.sortOffset,
+                               (uint32_t)entt::to_integral(entity));
         }
     }
 };

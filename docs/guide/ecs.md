@@ -53,7 +53,7 @@ m_Registry.Destroy(e);
 | `SolidObject` | `layer` (uint32), `mask` (uint32) | Layer-based solid body. Bits: 0x01=world, 0x02=player, 0x04=enemy, 0x08=projectile |
 | `Sensor` | `shape`, `size`, `offset`, `hits[32]`, `hitCount` | Proximity sensor; populated by SensorSystem each frame |
 | `Target` | `entity`, `position`, `hasTarget`, `radius` | AI targeting — entity or world position |
-| `Sprite` | `texture`, `tint`, `srcRect`, `origin`, `layer` | Drawn by RenderSystem2D |
+| `Sprite` | `texture`, `src`, `origin`, `rotation`, `scale`, `tint`, `layer` (`int16_t`), `sortOffset`, `flipX/Y`, `visible` | Submitted by RenderSystem2D to a `RenderQueue`; drawn back to front by `layer`, then `y + sortOffset`, then texture, then entity id (see rendering.md, Draw order) |
 | `Animator` | `frames`, `fps`, `currentFrame`, `timer` | Driven by AnimationSystem |
 | `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `debugColor` | **position + offset = centre**; Box spans ± size/2, Circle radius = size.x. `debugColor` overrides F1 overlay color |
 | `RigidBody2D` | `type` (Static/Dynamic/Kinematic), `density`, `friction`, `restitution` | Box2D body |
@@ -228,6 +228,8 @@ m_DamageSys.Update(m_Registry);         // 8. apply DealsDamage via Contacts
 m_AnimSys.Update(m_Registry, dt);
 m_HealthSys.Update(m_Registry);
 
-// In Render() (inside BeginMode2D / EndMode2D):
-m_RenderSys.Render(m_Registry, *renderer);
+// In Render(): submit, then flush inside BeginMode2D / EndMode2D (between the tile passes):
+m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));       // culling rect
+m_RenderSys.Submit(m_Registry, m_RenderQueue, timer->GetAlpha());
+m_RenderQueue.Flush(*renderer);                                  // sorted: layer, y, texture, id
 ```

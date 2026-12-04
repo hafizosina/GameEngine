@@ -36,6 +36,7 @@ void Renderer2D::Shutdown() {
 }
 
 void Renderer2D::Begin() {
+    m_Stats = {};
     BeginTextureMode(m_RenderTex);
     ClearBackground(ToRL(m_ClearColor));
 }
@@ -258,9 +259,10 @@ void Renderer2D::DrawTextureTiled(Texture2D tex, Rect src, Rect dest, float tile
 void Renderer2D::DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos,
                                Vec2 origin, float rotation, float scale,
                                Color4 tint) {
+    // Negative src.w/h = flipped (raylib); the drawn size is always positive.
     Rect dst{ pos.x, pos.y,
-              src.w * scale,
-              src.h * scale };
+              std::fabs(src.w) * scale,
+              std::fabs(src.h) * scale };
     DrawTexturePro(tex, ToRL(src), ToRL(dst), ToRL(origin), rotation, ToRL(tint));
 }
 

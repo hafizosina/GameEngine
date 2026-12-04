@@ -86,7 +86,7 @@ void MyScene::Render() {
 Only the top scene gets `FixedUpdate`; a paused scene below an overlay doesn't simulate.
 
 Rendering: call `InterpolationSystem::Snapshot(m_Registry)` first thing in `FixedUpdate`, and pass
-`ServiceLocator::Get<Timer>()->GetAlpha()` to `RenderSystem2D::Render`. Entities with `Velocity2D` get
+`ServiceLocator::Get<Timer>()->GetAlpha()` to `RenderSystem2D::Submit`. Entities with `Velocity2D` get
 an `Interpolation` component automatically and draw between their last two steps, so motion is smooth
 at any refresh rate. A camera that follows an entity should follow
 `InterpolationSystem::Position(reg, e, alpha)`. `GameplayScene` is the reference.

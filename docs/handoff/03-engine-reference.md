@@ -252,7 +252,7 @@ struct FSMTransition { StateID from /*FSM_NULL_STATE = any*/, to; FSMCondition c
 | `DamageOnContactSystem` | `Update(Registry&)` | for each `DealsDamage + Contacts`, subtracts from the other entity's `Health`; on `current <= 0` copies and calls `onDied`, else destroys |
 | `HealthSystem` | `Update(Registry&)` | legacy hp<=0 cleanup path |
 | `AnimationSystem` | `Update(Registry&, float)` | advances `Animator` frames |
-| `RenderSystem2D` | `Render(Registry&, Renderer2D&)` | draws `Transform2D + Sprite` |
+| `RenderSystem2D` | `Submit(Registry&, RenderQueue&, float alpha = 1)` | submits visible `Transform2D + Sprite` (interpolated by alpha) to a `RenderQueue`; sort key `Sprite::layer`, `y + Sprite::sortOffset`, texture, entity id |
 
 There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed.
 
@@ -321,8 +321,22 @@ const ::Camera2D& GetRaylibCamera() const;        // (raylib type)
 
 ### `DebugDraw2D` (compiled out in release)
 `DrawGrid`, `DrawRect`, `DrawCircle`, `DrawLine`, `DrawFPS`, `DrawColliders(Renderer2D&, Registry&)`,
-plus the asset-status and frame-profile overlays. `RenderLayer` enum: `Background, Midground, Foreground,
-Entities, UI`. `SpriteBatch` has `Begin/Submit/Flush`.
+plus the asset-status and frame-profile overlays (the profile also prints `Renderer2D::Stats()`: sprites
+drawn / culled this frame).
+
+### `RenderQueue` (`renderer/RenderQueue.hpp`)
+```cpp
+void Begin(Rect view);   void Begin();          // clear (keeps capacity); with a view, cull at submit
+bool SubmitSprite(const SpriteDraw&, int16_t layer, float sortY, uint32_t tiebreak);  // false = culled
+void Sort();             void Flush(Renderer2D&);   // sort + draw back to front, add to Stats(), clear
+static bool SpriteVisible(const SpriteDraw&, const Rect& view);   // bounding circle vs rect
+```
+Sort key `DrawSortKey::Make(layer, sortY, textureId, tiebreak, index)`: layer → y → texture → tiebreak →
+submission index (total, NaN-safe). Commands are `{DrawKind, DrawPayload}`; only `Sprite` exists, `Mesh` and
+`TileChunk` are reserved slots. Replaced the unused `SpriteBatch` / `RenderLayer`.
+
+`Camera2D::GetWorldRect(gameW, gameH)` — visible world rect (bounding box if rotated); used by the queue
+and `TilemapRenderSystem`.
 
 ---
 

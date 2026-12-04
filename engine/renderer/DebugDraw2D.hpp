@@ -134,6 +134,11 @@ public:
             r.DrawTextSimple(line, {screenW - 260.f, y}, 12, {180, 220, 255, 200});
             y += 14.f;
         }
+        // Render queue counters for this frame (filled by RenderQueue::Flush).
+        const auto& st = r.Stats();
+        r.DrawTextSimple("Sprites: " + std::to_string(st.spritesDrawn) + " drawn, " +
+                         std::to_string(st.spritesCulled) + " culled",
+                         {screenW - 260.f, y}, 12, {180, 220, 255, 200});
     }
 
 #else

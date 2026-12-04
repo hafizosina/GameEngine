@@ -136,11 +136,16 @@ void GameplayScene::Render()
     int gameW = renderer->GetGameWidth();
     int gameH = renderer->GetGameHeight();
 
+    // World draw order: tile layers zOrder 0-49 → entity queue (Sprite::layer, then y) → tile
+    // layers zOrder 50-99. Sprites outside the camera's world rect are culled at submit.
+    m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));
+    m_RenderSystem.Submit(m_Registry, m_RenderQueue, ServiceLocator::Get<Timer>()->GetAlpha());
+
     BeginMode2D(m_Camera.GetRaylibCamera());
     // Background layers (zOrder 0-49) — below entities
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH, 0, 49);
 
-    m_RenderSystem.Render(m_Registry, *renderer, ServiceLocator::Get<Timer>()->GetAlpha());
+    m_RenderQueue.Flush(*renderer);
 #ifdef ENGINE_DEBUG
     auto* dm = ServiceLocator::Get<DataManager>();
     if (dm->settings.debug.drawCollisions) DebugDraw2D::DrawColliders(*renderer, m_Registry);

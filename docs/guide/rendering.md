@@ -68,12 +68,67 @@ m_Camera.Update(dt);   // applies shake decay
 // Screen shake on hit
 m_Camera.Shake(/*intensity*/ 8.f, /*duration*/ 0.3f);
 
-// In Render — world-space drawing
+// In Render — world-space drawing (full order: see "Draw order & culling" below)
+m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));
+m_RenderSystem.Submit(m_Registry, m_RenderQueue, timer->GetAlpha());
 BeginMode2D(m_Camera.GetRaylibCamera());
-    m_RenderSys.Render(m_Registry, *renderer);
+    m_RenderQueue.Flush(*renderer);
 EndMode2D();
 // HUD / screen-space drawing goes AFTER EndMode2D
 ```
+
+`GetWorldRect(gameW, gameH)` is the world-space rectangle the camera sees (zoom, shake and
+rotation included: with rotation it is the bounding box). Tiles and sprites both cull against it.
+
+---
+
+## Draw order & culling
+
+Entities are not drawn in ECS storage order (that reshuffles as bullets come and go, and overlaps
+flicker). `RenderSystem2D::Submit` puts every visible `Transform2D + Sprite` into a `RenderQueue`
+(`engine/renderer/RenderQueue.hpp`), which culls, sorts and draws.
+
+**World pass, back to front (`GameplayScene::Render`):**
+
+```
+tile layers zOrder 0-49      TilemapRenderSystem::RenderLayers(..., 0, 49)    ground, floors
+entity queue                 m_RenderQueue.Flush(*renderer)                    sorted, see below
+tile layers zOrder 50-99     TilemapRenderSystem::RenderLayers(..., 50, 99)   roofs, canopies
+```
+
+Entities always sit between the two tile passes. Within the entity queue the order is:
+
+| Key | From | Meaning |
+|---|---|---|
+| 1. layer | `Sprite::layer` (`int16_t`, default 0) | higher draws in front, regardless of y |
+| 2. y | interpolated `position.y + Sprite::sortOffset` | top-down: lower on screen (larger y) draws in front |
+| 3. texture id | `Sprite::texture.id` | equal y: same texture stays together, keeps raylib batching |
+| 4. entity id | the entity | stable tiebreak: equal keys never swap between frames |
+
+`sortOffset` only moves the sort point, not the image: set it to half the sprite height (when the
+origin is the centre) to sort by the feet, so a character behind a crate is drawn behind it. Like
+every gameplay value it comes from config, not a literal in game code. The sort y uses the same
+interpolated position (`Timer::GetAlpha()`) the sprite is drawn at.
+
+**Culling.** `RenderQueue::Begin(view)` takes the visible world rect. Each sprite gets a bounding
+circle around its pivot that covers it at any rotation, scale and origin; a sprite whose circle is
+entirely outside the rect is skipped at submit. `Begin()` with no rect culls nothing.
+
+**Cost.** Commands and sort keys live in two member vectors that are `clear()`ed, never shrunk:
+no allocation per frame after the first few. Payloads are plain data (`static_assert`ed trivially
+copyable).
+
+**Debug.** The F3 profiler overlay (3-finger tap cycle on Android) shows
+`Sprites: N drawn, M culled` for the frame, from `Renderer2D::Stats()`.
+
+**Extending.** A command is `{kind, payload}` plus a sort key. Only `DrawKind::Sprite` exists; the
+enum and the payload union have commented slots for `Mesh` (skeletal animation: texture + vertex /
+uv / index spans, see `docs/design/animation.md`) and `TileChunk`. Adding one = a payload struct, a
+union member, an enum value, a `Submit*` function and a case in `RenderQueue::Draw`. Tiles still
+draw in their own two passes; they can move into the queue later (as chunk commands on low and high
+layers) without changing entity code.
+
+`Sprite::flipX` / `flipY` mirror the image in place (raylib negative source size).
 
 ---
 

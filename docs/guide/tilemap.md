@@ -303,8 +303,9 @@ void YourScene::Render() {
     // Background (ground, water) — zOrder 0–49
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH, 0, 49);
 
-    // ECS entities (Y-sorted sprites)
-    m_RenderSystem.Render(m_Registry, *renderer);
+    // ECS entities: Sprite::layer, then y (see rendering.md, Draw order & culling).
+    // Submitted to m_RenderQueue before BeginMode2D; Flush draws them here.
+    m_RenderQueue.Flush(*renderer);
 
     // Overhead (roofs, canopies) — zOrder 50–99
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH, 50, 99);

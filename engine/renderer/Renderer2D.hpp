@@ -1,5 +1,4 @@
 #pragma once
-#include "renderer/RenderLayer.hpp"
 #include "utils/Math2D.hpp"
 #include <raylib.h>
 #include <string>
@@ -55,6 +54,12 @@ public:
 
     void SetClearColor(Color4 color);
 
+    // Per-frame counters (reset in Begin); RenderQueue::Flush adds to them. Shown by the F3
+    // profiler overlay.
+    struct FrameStats { int spritesDrawn = 0; int spritesCulled = 0; };
+    FrameStats&       Stats()       { return m_Stats; }
+    const FrameStats& Stats() const { return m_Stats; }
+
     // Sprites
     void DrawSprite(Texture2D tex, Vec2 pos,
                     Color4 tint = {255, 255, 255, 255});
@@ -78,6 +83,7 @@ public:
     void DrawTextureTiled(Texture2D tex, Rect src, Rect dest, float tileW, float tileH,
                           Color4 tint = {255, 255, 255, 255});
     static constexpr int kMaxTiles = 4096;
+    // Negative src.w / src.h mirror the same source region horizontally / vertically.
     void DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos, Vec2 origin,
                       float rotation, float scale,
                       Color4 tint = {255, 255, 255, 255});
@@ -108,6 +114,7 @@ public:
 
 private:
     Color4          m_ClearColor{20, 20, 25, 255};
+    FrameStats      m_Stats;
     RenderTexture2D m_RenderTex  = {};
     int             m_GameW      = 1280;
     int             m_GameH      = 720;

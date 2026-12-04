@@ -1,6 +1,7 @@
 #pragma once
 #include <raylib.h>
 #include "utils/Math2D.hpp"
+#include <algorithm>
 
 namespace Zhenzhu {
 
@@ -58,6 +59,21 @@ public:
     Vec2 WorldToScreen(Vec2 world) const {
         Vector2 s = GetWorldToScreen2D({world.x, world.y}, m_Cam);
         return {s.x, s.y};
+    }
+
+    // World-space rectangle visible through a game-space viewport of gameW × gameH (includes zoom,
+    // shake offset and rotation: with rotation it is the bounding box of the rotated view).
+    // Used for culling tiles and sprites.
+    Rect GetWorldRect(int gameW, int gameH) const {
+        const float w = (float)gameW, h = (float)gameH;
+        const Vec2 c[4] = { ScreenToWorld({0.f, 0.f}), ScreenToWorld({w, 0.f}),
+                            ScreenToWorld({0.f, h}),   ScreenToWorld({w, h}) };
+        float minX = c[0].x, maxX = c[0].x, minY = c[0].y, maxY = c[0].y;
+        for (const Vec2& p : c) {
+            minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+            minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+        }
+        return {minX, minY, maxX - minX, maxY - minY};
     }
 
     const ::Camera2D& GetRaylibCamera() const { return m_Cam; }

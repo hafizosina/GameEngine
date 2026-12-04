@@ -89,7 +89,7 @@ engine/                    ← engine library; treated as read-only while writin
   async/       AsyncManager, ThreadPool, MainThreadDispatcher, AsyncHandle, AsyncJob
   pool/        ObjectPool<T>, PoolManager, Poolable
   ecs/         Registry (EnTT wrapper), Entity, components/ (19), systems/ (16)
-  renderer/    Renderer2D, Camera2D, SpriteBatch, RenderLayer, DebugDraw2D
+  renderer/    Renderer2D, Camera2D, RenderQueue, DebugDraw2D
   input/       InputManager, Keyboard, Mouse, Gamepad, Touch, VirtualJoystick, InputAction
   audio/       AudioManager, SoundPlayer, MusicPlayer, AudioBus
   scene/       Scene, SceneManager, transitions/{Fade,Slide,Zoom}

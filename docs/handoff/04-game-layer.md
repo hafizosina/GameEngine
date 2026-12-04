@@ -244,9 +244,11 @@ m_DamageSystem.Update(m_Registry);        // apply damage / run onDied
 
 ### `Render` — the Z-order sandwich
 ```cpp
+m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));                // cull rect
+m_RenderSystem.Submit(m_Registry, m_RenderQueue, timer->GetAlpha());      // interpolated sprites
 BeginMode2D(m_Camera.GetRaylibCamera());                                  // ← should be renderer->BeginCamera
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH,  0, 49);
-    m_RenderSystem.Render(m_Registry, *renderer);
+    m_RenderQueue.Flush(*renderer);                                       // layer → y → texture → id
 #ifdef ENGINE_DEBUG
     if (dm->settings.debug.drawCollisions) DebugDraw2D::DrawColliders(*renderer, m_Registry);
 #endif

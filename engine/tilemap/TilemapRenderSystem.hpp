@@ -14,7 +14,7 @@ public:
     // Must be called inside BeginMode2D / EndMode2D.
     void RenderLayers(TileMap& map, const Camera2D& cam, Renderer2D& r,
                       int gameW, int gameH, int zMin, int zMax) {
-        Rect worldRect = GetWorldRect(cam, gameW, gameH);
+        Rect worldRect = cam.GetWorldRect(gameW, gameH);
         for (auto& layer : map.layers) {
             if (layer.zOrder < zMin || layer.zOrder > zMax) continue;
             if (layer.autotiled)
@@ -25,16 +25,6 @@ public:
     }
 
 private:
-    // Compute the visible world rectangle from camera state and viewport dimensions.
-    static Rect GetWorldRect(const Camera2D& cam, int gameW, int gameH) {
-        const auto& rc = cam.GetRaylibCamera();
-        float w = (float)gameW / rc.zoom;
-        float h = (float)gameH / rc.zoom;
-        float x = rc.target.x - rc.offset.x / rc.zoom;
-        float y = rc.target.y - rc.offset.y / rc.zoom;
-        return {x, y, w, h};
-    }
-
     // Render terrain passes in priority order (each terrain type has its own tileset).
     void RenderAutotiledLayer(TileLayer& layer, const TileMap& map,
                               const Rect& worldRect, Renderer2D& r) {

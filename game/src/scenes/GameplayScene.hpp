@@ -16,6 +16,7 @@
 #include "entities/EnemyEntity.hpp"
 #include "entities/WallEntity.hpp"
 #include "renderer/Camera2D.hpp"
+#include "renderer/RenderQueue.hpp"
 #include "tilemap/TileMap.hpp"
 #include "tilemap/TilemapRenderSystem.hpp"
 #include "ui/core/UICanvas.hpp"
@@ -39,6 +40,7 @@ private:
     void SpawnEnemy();
 
     RenderSystem2D                  m_RenderSystem;
+    RenderQueue                     m_RenderQueue;   // entity pass, between the tile passes
     InterpolationSystem             m_Interpolation;
     MovementSystem2D                m_MovementSystem;
     SensorSystem                    m_SensorSystem;
