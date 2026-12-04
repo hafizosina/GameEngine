@@ -231,6 +231,7 @@ void ResourceManager::Clear() {
     }
 
     m_TextureCache.clear();
+    m_TextureLoader.ReleaseFallback();
     m_FontCache.clear();
     m_SoundCache.clear();
     m_MusicCache.clear();
