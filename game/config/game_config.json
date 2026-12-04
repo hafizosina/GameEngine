@@ -39,6 +39,7 @@
     "gameplay": {
         "maxEnemies": 50,
         "enemySpawnInterval": 1.0,
+        "enemySpawnRadius": 1000.0,
         "bulletPoolSize": 60
     },
     "game": {

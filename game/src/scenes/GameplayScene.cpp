@@ -2,7 +2,6 @@
 #include "entities/BulletEntity.hpp"
 #include "assets/SpawnTypes.hpp"
 #include "core/ServiceLocator.hpp"
-#include "core/Timer.hpp"
 #include "renderer/Renderer2D.hpp"
 #include "renderer/DebugDraw2D.hpp"
 #include "resources/ResourceManager.hpp"
@@ -11,7 +10,17 @@
 #include "utils/Logger.hpp"
 #include "utils/Math2D.hpp"
 #include "ecs/components/Health.hpp"
+#include "ecs/systems/CollisionSystem2D.hpp"
+#include "ecs/systems/DamageOnContactSystem.hpp"
+#include "ecs/systems/FSMSystem.hpp"
+#include "ecs/systems/InterpolationSystem.hpp"
+#include "ecs/systems/MovementSystem2D.hpp"
+#include "ecs/systems/ScriptSystem.hpp"
+#include "ecs/systems/SensorSystem.hpp"
+#include "ecs/systems/SolidCollisionSystem.hpp"
+#include "ecs/systems/SpawnSystem.hpp"
 #include "ecs/systems/TimerSystem.hpp"
+#include "systems/EnemySpawnerSystem.hpp"
 #include "tilemap/DualGridAutotiler.hpp"
 #include "assets/AssetIDs.hpp"
 #include "assets/TerrainIDs.hpp"
@@ -20,7 +29,6 @@
 #include "ui/widgets/UIJoystick.hpp"
 #include <random>
 #include <cmath>
-#include <vector>
 
 namespace Zhenzhu {
 
@@ -30,17 +38,34 @@ void GameplayScene::OnEnter()
     auto* rm = ServiceLocator::Get<ResourceManager>();
     auto* dm = ServiceLocator::Get<DataManager>();
 
-    m_MaxEnemies = dm->gameConfig.GetInt("gameplay.maxEnemies", 50);
-    m_EnemySpawnInterval = dm->gameConfig.GetFloat("gameplay.enemySpawnInterval", 1.f);
-    int poolSize = dm->gameConfig.GetInt("gameplay.bulletPoolSize", 30);
+    int   maxEnemies    = dm->gameConfig.GetInt  ("gameplay.maxEnemies",         50);
+    float spawnInterval = dm->gameConfig.GetFloat("gameplay.enemySpawnInterval", 1.f);
+    float spawnRadius   = dm->gameConfig.GetFloat("gameplay.enemySpawnRadius",   1000.f);
+    int   poolSize      = dm->gameConfig.GetInt  ("gameplay.bulletPoolSize",     30);
 
     m_Player = CreatePlayer(m_Registry, rm);
 
-    m_PoolManager.Register<Bullet>("bullets", poolSize);
-    m_SpawnSystem.Register(SpawnTypes::BULLET,
+    m_World.pools.Register<Bullet>("bullets", poolSize);
+
+    // Systems, by phase; within a phase they run in the order added. World::FixedUpdate snapshots
+    // Interpolation before the fixed phases (Scene's default FixedUpdate).
+    // Per frame: input is read once per frame ("pressed this frame" would be missed or doubled in
+    // a fixed step). Update() runs the HUD and camera first, then these.
+    m_World.Add<ScriptSystem>(Phase::FrameInput);           // player input → velocity, SpawnQueue
+    m_World.Add<SpawnSystem> (Phase::FrameInput).Register(   // dispatches spawn requests (bullets)
+        SpawnTypes::BULLET,
         [this, rm](Registry& reg, entt::entity, Vec2 origin, Vec2 direction) {
-            CreateBullet(reg, rm, m_PoolManager, origin, direction);
+            CreateBullet(reg, rm, m_World.pools, origin, direction);
         });
+    // Fixed step: simulation.
+    m_World.Add<EnemySpawnerSystem>(Phase::FixedControl, rm, spawnInterval, maxEnemies, spawnRadius);
+    m_World.Add<SensorSystem>         (Phase::FixedControl);    // sensor hits first
+    m_World.Add<FSMSystem>            (Phase::FixedControl);    // AI reads sensors, decides velocity
+    m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);
+    m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);
+    m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);   // Contacts for triggers
+    m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);
+    m_World.Add<TimerSystem>          (Phase::FixedGameplay);   // bullet lifetimes, cooldowns
 
     SetupTilemap();
     SpawnWalls();
@@ -69,36 +94,16 @@ void GameplayScene::BuildHud()
 void GameplayScene::OnExit()
 {
     LOG_INFO("Exiting GameplayScene");
-    std::vector<entt::entity> toDestroy;
-    for (auto e : m_Registry.View<IsBullet>()) toDestroy.push_back(e);
-    for (auto e : toDestroy) if (m_Registry.IsValid(e)) m_Registry.Destroy(e);
-    m_PoolManager.Clear();
+    // Systems (the spawn handler captures `this`), then every entity (pooled bullets included),
+    // then the pools: nothing is left pointing into a destroyed pool.
+    m_World.Clear();
+    m_Player = entt::null;
     m_Hud.RemoveAllChildren();
-}
-
-void GameplayScene::FixedUpdate(float step)
-{
-    // Simulation, at a fixed rate. Everything that moves things, hurts things or counts game time.
-    m_Interpolation.Snapshot(m_Registry);   // first: positions before this step, for rendering
-
-    m_EnemySpawnTimer += step;
-    if (m_EnemySpawnTimer > m_EnemySpawnInterval && (int)m_Registry.View<EnemyAI>().size() < m_MaxEnemies) {
-        SpawnEnemy();
-        m_EnemySpawnTimer = 0.f;
-    }
-
-    m_TimerSystem.Update(m_Registry, step);  // bullet lifetimes, cooldowns
-    m_SensorSystem.Update(m_Registry);       // sensor hits first
-    m_FSMSystem.Update(m_Registry, step);    // AI reads sensors, decides velocity
-    m_MovementSystem.Update(m_Registry, step);
-    m_SolidCollision.Update(m_Registry);
-    m_CollisionSystem.Update(m_Registry);
-    m_DamageSystem.Update(m_Registry);
 }
 
 void GameplayScene::Update(float dt)
 {
-    // Per frame, after the fixed steps: input, camera, spawn requests.
+    // Per frame, after the fixed steps: HUD, camera, then the World's frame phases (input, spawns).
     // HUD first: the joystick writes the move axis the player script reads below, and captures its
     // finger so gameplay ignores it.
     if (m_Hud.visible) {
@@ -110,7 +115,7 @@ void GameplayScene::Update(float dt)
     if (m_Registry.IsValid(m_Player)) {
         auto* renderer = ServiceLocator::Get<Renderer2D>();
         auto* input    = ServiceLocator::Get<InputManager>();
-        float alpha    = ServiceLocator::Get<Timer>()->GetAlpha();
+        float alpha    = m_World.Alpha();
 
         // Follow where the player is drawn (interpolated), or the camera judders against it.
         m_Camera.Follow(InterpolationSystem::Position(m_Registry, m_Player, alpha), 6.f, dt);
@@ -125,9 +130,7 @@ void GameplayScene::Update(float dt)
     }
     m_Camera.Update(dt);
 
-    // Input is read per frame: "pressed this frame" would be missed or doubled in a fixed step.
-    m_ScriptSystem.Update(m_Registry, dt);  // player input → velocity, SpawnQueue
-    m_SpawnSystem.Update(m_Registry);       // dispatches spawn requests (bullets)
+    m_World.Update(dt);   // FrameInput: ScriptSystem, SpawnSystem
 }
 
 void GameplayScene::Render()
@@ -139,7 +142,7 @@ void GameplayScene::Render()
     // World draw order: tile layers zOrder 0-49 → entity queue (Sprite::layer, then y) → tile
     // layers zOrder 50-99. Sprites outside the camera's world rect are culled at submit.
     m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));
-    m_RenderSystem.Submit(m_Registry, m_RenderQueue, ServiceLocator::Get<Timer>()->GetAlpha());
+    m_RenderSystem.Submit(m_Registry, m_RenderQueue, m_World.Alpha());
 
     BeginMode2D(m_Camera.GetRaylibCamera());
     // Background layers (zOrder 0-49) — below entities
@@ -200,20 +203,6 @@ void GameplayScene::SpawnWalls()
     }
 
     LOG_INFO("Spawned " + std::to_string(placed) + " wall tiles");
-}
-
-void GameplayScene::SpawnEnemy()
-{
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
-    std::uniform_real_distribution<float> angleDist(0, 2.0f * PI);
-
-    float angle = angleDist(gen);
-    // Spawn at distance from world center (0,0)
-    Vec2 spawnPos = {std::cos(angle) * 1000, std::sin(angle) * 1000};
-
-    auto* rm = ServiceLocator::Get<ResourceManager>();
-    CreateEnemy(m_Registry, rm, spawnPos);
 }
 
 void GameplayScene::SetupTilemap()
