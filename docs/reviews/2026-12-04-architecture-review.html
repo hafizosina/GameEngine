@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zhenzhu Engine review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a transit authority's service report: plain, ruled, findings first.
+   IDEA: the frame loop drawn as a transit line; each stage is a station, faults are service alerts.
+   PICTURE: the frame-loop line across the first screen, coral alerts at the stations that break.
+   COLOUR and TYPE: deep green #00463c first screen, white, lime-white #e6f5c8, coral #ff6f59 for trouble; Inter Tight 700 + Inter.
+   LAYOUT: finding across the top, wide line diagram, ruled figure row, then sections in one column. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1714);--ink:light-dark(#10201c,#e8efe9);--mute:light-dark(#4d5f59,#9fb2aa);--rule:light-dark(#d5ddd9,#26362f);--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--card:light-dark(#f4f7f5,#13211c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);max-width:22ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin:26px 0 6px;line-height:1.25}
+p{margin:0 0 12px;max-width:70ch}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;background:var(--card);padding:1px 5px;border-radius:4px}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--g);color:#fff}
+.hero code{background:rgba(255,255,255,.12);color:var(--lime)}
+.lede{font-size:17px;color:var(--lime);margin-top:16px;max-width:66ch}
+.meta{font-size:13px;color:#b9d2c9;margin-top:10px}
+/* the line */
+.line{list-style:none;margin:40px 0 8px;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:relative}
+.line::before{content:"";position:absolute;left:4%;right:4%;top:13px;height:8px;border-radius:4px;background:var(--lime)}
+.st{position:relative;padding:0 6px;text-align:center}
+.dot{width:34px;height:34px;border-radius:50%;margin:0 auto 10px;background:var(--g);border:6px solid var(--lime);position:relative}
+.st.bad .dot{border-color:var(--coral);background:#fff}
+.st.dead .dot{border-style:dashed;border-color:var(--coral);background:var(--g)}
+.st b{display:block;font:600 15px/1.2 "Inter Tight",sans-serif}
+.st small{display:block;font-size:13px;color:#b9d2c9;margin-top:3px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:8px}
+.tag{font:600 12px/1 Inter,sans-serif;padding:5px 7px;border-radius:20px;background:var(--coral);color:#2a0a04;white-space:nowrap;text-decoration:none}
+.tag.a{background:transparent;color:var(--lime);border:1.5px solid var(--lime)}
+.offline{margin-top:22px;font-size:14px;color:#d7e6df;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(230,245,200,.35);margin-top:30px}
+.figs div{padding:16px 12px 0 0}
+.figs strong{display:block;font:700 clamp(28px,3.4vw,40px)/1 "Inter Tight",sans-serif;color:#fff}
+.figs span{font-size:13px;color:#b9d2c9}
+.figs .hot strong{color:var(--coral)}
+nav.scroll{display:flex;gap:6px;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);background:var(--bg)}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;padding:10px 12px;border-radius:6px}
+nav a:hover,nav a:focus-visible{background:var(--card);outline:2px solid var(--g)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+html{scroll-padding-top:72px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 32px}
+.good{list-style:none;padding:0;margin:0}
+.good li{padding:12px 0;border-bottom:1px solid var(--rule)}
+.good b{font-family:"Inter Tight",sans-serif}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font:600 13px/1.3 Inter,sans-serif;color:var(--mute);padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:12px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{font:700 18px/1.2 "Inter Tight",sans-serif;color:var(--coral);width:3em}
+td:last-child{white-space:nowrap}
+td:last-child code{white-space:nowrap}
+.issue{border-left:4px solid var(--g);padding:2px 0 2px 18px;margin:28px 0}
+.issue h3{margin-top:0}
+.issue ul{margin:6px 0 12px;padding-left:20px;max-width:70ch}
+.issue li{margin:4px 0}
+ol.order{counter-reset:o;list-style:none;padding:0;margin:0;max-width:760px}
+ol.order li{counter-increment:o;display:grid;grid-template-columns:44px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)}
+ol.order li::before{content:counter(o);font:700 22px/1 "Inter Tight",sans-serif;color:var(--g);background:var(--lime);border-radius:50%;width:40px;height:40px;display:grid;place-items:center}
+.note{font-size:14px;color:var(--mute)}
+.alt{background:var(--card)}
+@media(max-width:900px){.line{grid-template-columns:minmax(0,1fr);gap:18px;margin-top:30px}
+ .line::before{left:13px;right:auto;top:10px;bottom:10px;width:8px;height:auto}
+ .st{display:grid;grid-template-columns:34px 1fr;gap:4px 14px;text-align:left;padding:0}
+ .dot{margin:0;grid-row:span 3}.tags{justify-content:flex-start;margin-top:4px}
+ .figs{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:5.5em;text-align:start;width:auto;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:5em;margin-inline-start:-5.5em;white-space:normal;font:600 12px/1.6 Inter,sans-serif;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.st.bad .dot::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:2px solid var(--coral);animation:ping 2.4s ease-out infinite}@keyframes ping{from{opacity:.9;transform:scale(.7)}to{opacity:0;transform:scale(1.4)}}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="band hero"><div class="wrap">
+  <h1>The layering is sound; the runtime core is where it breaks</h1>
+  <p class="lede">Architecture review of the Zhenzhu 2D engine (C++20, raylib, EnTT, SCons) on branch <code>feat/ui-framework</code>. Subsystems are well separated and data-driven, and the touch UI is the most mature part. The frame loop, timing, physics, scene lifecycle and resource lifetime have gaps, and the docs describe a physics step that does not exist.</p>
+  <p class="meta">Reviewed 4 December 2026 by reading the source. Bugs are confirmed in code, not yet reproduced on a device.</p>
+
+  <ol class="line" aria-label="Frame loop stages and the issues at each">
+    <li class="st bad"><span class="dot"></span><b>Timer tick</b><small><code>Timer::Tick</code></small><span class="tags"><a class="tag a" href="#a1">dt unclamped</a></span></li>
+    <li class="st bad"><span class="dot"></span><b>Input</b><small>poll + pointers</small><span class="tags"><a class="tag" href="#bugs">B1 Android freeze</a><a class="tag" href="#bugs">B3 stick fires</a></span></li>
+    <li class="st bad"><span class="dot"></span><b>Async flush</b><small>main-thread queue</small><span class="tags"><a class="tag" href="#bugs">B7 data race</a><a class="tag a" href="#a7">no cancel</a></span></li>
+    <li class="st dead"><span class="dot"></span><b>Fixed step</b><small>empty, Box2D never built</small><span class="tags"><a class="tag a" href="#a1">A1</a></span></li>
+    <li class="st bad"><span class="dot"></span><b>Scene update</b><small>systems by hand</small><span class="tags"><a class="tag" href="#bugs">B2 aim</a><a class="tag" href="#bugs">B4 boxes</a><a class="tag a" href="#a2">A2</a><a class="tag a" href="#a5">A5</a><a class="tag a" href="#a6">A6</a></span></li>
+    <li class="st bad"><span class="dot"></span><b>World render</b><small>letterboxed target</small><span class="tags"><a class="tag a" href="#a4">no sort</a></span></li>
+    <li class="st"><span class="dot"></span><b>UI + present</b><small>native resolution</small><span class="tags"></span></li>
+  </ol>
+  <p class="offline"><span class="tag">B5 B6</span> <span>Resources sit beside the line: textures are shared by raw GL id, with no handle or lifetime tracking (<a class="tag a" href="#a3">A3</a>).</span></p>
+
+  <div class="figs">
+    <div class="hot"><strong>7</strong><span>confirmed bugs</span></div>
+    <div><strong>7</strong><span>architectural issues</span></div>
+    <div class="hot"><strong>0</strong><span>physics steps per frame</span></div>
+    <div><strong>1</strong><span>automated test (UI Lab, 27/27)</span></div>
+  </div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections"><a href="#solid">What's solid</a><a href="#bugs">Bugs</a><a href="#arch">Architecture</a><a href="#order">Fix order</a></nav>
+
+<section class="band" id="solid"><div class="wrap">
+  <h2>What's solid</h2>
+  <div class="cols">
+  <ul class="good">
+    <li><b>Layering and boot ownership.</b> <code>Application</code> owns every subsystem by value, so construction and teardown order are explicit. <code>ServiceLocator</code> is a plain type-indexed lookup with no lifetime magic.</li>
+    <li><b>Data-driven setup.</b> Asset IDs, a tracker that falls back REAL → PLACEHOLDER → MISSING, game-supplied bakers, flattened config DBs and F5 hot reload. A real pipeline, not a stub.</li>
+    <li><b>Polled <code>Contacts</code>, <code>Sensor</code> and <code>SpawnQueue</code>.</b> The right shape for an ECS: no allocation and a predictable order.</li>
+  </ul>
+  <ul class="good">
+    <li><b>Tilemap.</b> Chunked, culled to the camera, one pass per terrain, which keeps texture switches low for raylib's batching.</li>
+    <li><b>UI framework.</b> Pointer capture, layout, widgets, and the project's only automated test (<code>UILab --selftest</code>).</li>
+    <li><b>Honest docs.</b> <code>02-rules.md</code> already lists the known rule deviations, which most projects never write down.</li>
+  </ul>
+  </div>
+</div></section>
+
+<section class="band alt" id="bugs"><div class="wrap">
+  <h2>Confirmed bugs, fix first</h2>
+  <table class="stack">
+    <thead><tr><th>#</th><th>Problem</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>B1</td><td><b>Android: backgrounding should freeze the app.</b> On focus loss the loop calls <code>continue</code> and skips <code>EndDrawing</code>, the only place raylib 5.0 runs <code>PollInputEvents</code>. Focus never returns, the thread spins at 100% CPU, and the native-glue lifecycle handshake should end in an ANR. Fix: keep polling while unfocused; with <code>appEnabled</code> false, <code>PollInputEvents()</code> blocks until the next event, so the app also sleeps.</td><td><code>engine/core/Application.cpp:97</code></td></tr>
+      <tr><td>B2</td><td><b>Aim is wrong whenever the render scale isn't 1.</b> The viewport offset is subtracted but the result is never divided by <code>GetScale()</code>. <code>settings.json</code> sets fullscreen, so aim is off on a 1080p monitor and on every phone.</td><td><code>game/src/scenes/GameplayScene.cpp:95</code></td></tr>
+      <tr><td>B3</td><td><b>Android: touching the joystick fires the shotgun.</b> raylib maps the first touch to the left mouse button, and the <code>Mouse</code> wrapper ignores <code>PointerTracker</code> capture.</td><td><code>game/src/entities/PlayerEntity.hpp:92</code></td></tr>
+      <tr><td>B4</td><td><b>Two box-collider conventions.</b> <code>CollisionSystem2D</code> treats position + offset as the top-left corner; <code>SolidCollisionSystem</code>, <code>SensorSystem</code> and <code>DebugDraw2D</code> treat it as the centre. Every box trigger is shifted by half its size, hidden today only because all triggers are circles.</td><td><code>engine/ecs/systems/CollisionSystem2D.hpp:53</code></td></tr>
+      <tr><td>B5</td><td><b>Unbounded GPU texture leak.</b> <code>FallbackTexture()</code> creates a new GPU texture on every call and the sync path doesn't cache it, so a missing ID loaded per spawn leaks one texture per spawn.</td><td><code>engine/resources/ResourceManager.cpp:34</code></td></tr>
+      <tr><td>B6</td><td><b>Async texture load can't work inside an APK.</b> It reads with <code>std::ifstream</code> instead of <code>FileSystem::ReadFile</code>, and two calls for one ID before completion leak a texture. Nothing calls it yet.</td><td><code>engine/resources/ResourceManager.cpp:113</code></td></tr>
+      <tr><td>B7</td><td><b>Data race.</b> <code>AsyncJob::status</code> is a plain field written by workers and read by <code>AsyncHandle</code> on the main thread.</td><td><code>engine/async/AsyncJob.hpp:25</code></td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" id="arch"><div class="wrap">
+  <h2>Architectural issues</h2>
+
+  <div class="issue" id="a1"><h3>A1. No fixed timestep, and Box2D is fully disconnected</h3>
+  <p><code>FixedUpdate()</code> is empty (<code>Application.cpp:195</code>) and no <code>PhysicsWorld2D</code> is ever constructed. The accumulator in <code>Timer</code> ticks with nothing consuming it and no upper clamp. All gameplay, including push-out collision, runs on raw <code>GetFrameTime()</code>, also unclamped: one hitch (window drag, the splash bake) gives a large <code>dt</code> and entities tunnel through walls. <code>CLAUDE.md</code>'s boot and frame order, and deviation #7 in <code>02-rules.md</code>, describe code that doesn't exist.</p>
+  <ul><li>Decide whether Box2D stays. If it does, scenes need a <code>FixedUpdate(float)</code> hook and should own their world; <code>Application</code> can't reach a per-scene registry.</li>
+  <li>If it goes, delete <code>engine/physics/</code> and run the custom solver at a fixed step.</li>
+  <li>Either way, clamp <code>dt</code> to about 0.1 s and the accumulator to a few steps.</li></ul></div>
+
+  <div class="issue" id="a2"><h3>A2. Scene lifecycle is unsafe outside the happy path</h3>
+  <ul><li><code>Switch</code>, <code>Push</code> and <code>Pop</code> without a transition apply immediately (<code>SceneManager.cpp:56,68,78</code>). Called from a scene's own <code>Update</code> or a button callback, they destroy <code>this</code> while it is still running.</li>
+  <li>A scene whose <code>OnEnter</code> starts a transition overwrites <code>m_Transition</code> while that transition's <code>Update</code> is still on the stack.</li>
+  <li><code>Switch</code> calls <code>OnExit</code> only on the top scene, then clears the stack (<code>SceneManager.cpp:115</code>).</li></ul>
+  <p>Every current caller happens to dodge these. Fix: queue every operation and apply it at one point in the frame, after <code>Update</code>.</p></div>
+
+  <div class="issue" id="a3"><h3>A3. Resources have no handles and no lifetime tracking</h3>
+  <p><code>LoadTexture</code> returns a raylib <code>Texture2D</code> (a GL id) by value, and <code>Sprite</code> and <code>TerrainInfo</code> keep copies. <code>Unload</code> and <code>UnloadUnused</code> free the GPU texture while those copies still point at it; once the driver reuses the id, entities draw the wrong texture. Same root cause as deviation #1, same fix: a <code>TextureHandle {index, generation}</code> resolved through <code>ResourceManager</code>, which also gives safe unloading, texture hot reload and an engine-owned type.</p></div>
+
+  <div class="issue" id="a4"><h3>A4. Rendering has no draw order</h3>
+  <p><code>RenderSystem2D</code> draws in EnTT storage order, which reshuffles as bullets are created and destroyed, so overlaps flicker. <code>SpriteBatch</code> and <code>RenderLayer</code> already exist but nothing uses them. Wire in <code>SpriteBatch</code> with a (layer, y) key and cull against the camera rect already computed for tiles.</p></div>
+
+  <div class="issue" id="a5"><h3>A5. Systems are scheduled by hand</h3>
+  <p><code>GameplayScene::Update</code> calls ten systems in a hand-written order, and its header includes every system. Each new scene repeats this, and the ordering rules live only in comments. A tuple of systems or a small <code>SystemGroup</code> with explicit phases (input, AI, move, collide, react) fixes it, and matters more once a fixed-step phase exists.</p></div>
+
+  <div class="issue" id="a6"><h3>A6. Collision is O(n²) in two places</h3>
+  <p><code>SolidCollisionSystem</code> checks every pair of solids, walls against bullets included; <code>CollisionSystem2D</code> checks every trigger against every collider. At 50 enemies, about 100 wall tiles and shotgun bursts that is roughly 20,000 checks a frame: fine now, a cliff at colony-sim scale. A uniform spatial hash (chunk coordinates already exist) fixes both, and static walls can be queried against the tile grid instead.</p></div>
+
+  <div class="issue" id="a7"><h3>A7. Smaller issues</h3>
+  <ul><li><b><code>EventBus</code></b> is global static state with no <code>Unsubscribe</code>; a subscriber capturing a scene's <code>this</code> is a use-after-free once the scene exits. Remove it, or return an RAII subscription token the scene owns.</li>
+  <li><b><code>ObjectPool&lt;Bullet&gt;</code></b> pools a 16-byte object while the entity and its ten components are still created and destroyed every shot; EnTT already recycles both, and <code>Release</code> is a linear search. Pool real entities or drop the pool. Rule 12 is built on it, so decide deliberately.</li>
+  <li><b>Async jobs</b> can't be cancelled and callbacks capture <code>this</code>; a scene that exits before its load finishes gets a callback into freed memory. Give jobs an owner token and drop callbacks whose owner is gone.</li></ul></div>
+</div></section>
+
+<section class="band alt" id="order"><div class="wrap">
+  <h2>Suggested fix order</h2>
+  <ol class="order">
+    <li><span><b>B1–B3.</b> Small, and they block real play on a device.</span></li>
+    <li><span><b>B4 and the collider convention.</b> Pick centre, and say so in <code>Collider2D.hpp</code>.</span></li>
+    <li><span><b>Clamp <code>dt</code></b>, then decide Box2D's fate and make the docs match the code.</span></li>
+    <li><span><b>Queue scene operations</b> (A2).</span></li>
+    <li><span><b>Texture handles</b> (A3), which also close B5 and deviation #1.</span></li>
+    <li><span><b>Sorted sprite batch</b> (A4).</span></li>
+    <li><span><b>Spatial hash and system groups</b> (A5, A6), when entity counts grow.</span></li>
+  </ol>
+  <p class="note" style="margin-top:18px">Testing: the only automated test covers the UI. A headless test for <code>SceneManager</code> and the collision systems would be cheap, since both are pure logic over a <code>Registry</code>, and would have caught B4 and A2.</p>
+</div></section>
+
+</body>
+</html>

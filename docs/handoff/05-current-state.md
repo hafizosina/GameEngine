@@ -70,7 +70,7 @@ dialog that replaces the missing soft keyboard. The x86_64 emulator can't run th
 |---|---|
 | `docs/guide/` | how to use the engine as it exists, one file per subsystem |
 | `docs/rules.md` | the 12 architectural rules |
-| `docs/design/` | designs for things not built: `pathfinding`, `world-simulation`, `performance` |
+| `docs/design/` | designs for things not built: `pathfinding`, `world-simulation`, `performance`, `animation` |
 | `docs/handoff/` | this pack — orientation, rules + violations, API reference, game layer, state, backlog |
 
 **This file is the single source of project status.** Update it here, not in a second place.
