@@ -9,6 +9,7 @@ struct KeyBinding {
     std::string action;
     std::string keyboard;
     std::string gamepad;
+    std::string touch;
 };
 
 class KeybindDB {
@@ -24,6 +25,7 @@ public:
             b.action   = entry.value("action",   "");
             b.keyboard = entry.value("keyboard", "");
             b.gamepad  = entry.value("gamepad",  "");
+            b.touch    = entry.value("touch",    "");
             m_Bindings[b.action] = b;
         }
         LOG_INFO("KeybindDB loaded: "

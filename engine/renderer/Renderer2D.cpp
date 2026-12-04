@@ -31,15 +31,28 @@ void Renderer2D::Begin() {
 void Renderer2D::End() {
     EndTextureMode();
 
-    // Recalculate offset every frame so it stays correct after window resize
-    int screenW = GetScreenWidth();
-    int screenH = GetScreenHeight();
-    m_OffsetX = (screenW - m_GameW) * 0.5f;
-    m_OffsetY = (screenH - m_GameH) * 0.5f;
+    // Scale to fill screen while preserving aspect ratio (letterbox with black bars).
+    int   screenW = GetScreenWidth();
+    int   screenH = GetScreenHeight();
+    float scaleX  = (float)screenW / (float)m_GameW;
+    float scaleY  = (float)screenH / (float)m_GameH;
+    m_Scale       = (scaleX < scaleY) ? scaleX : scaleY;
 
-    // Composite game viewport onto actual screen — centered, 1:1 pixels, black bars
+    float renderedW = m_GameW * m_Scale;
+    float renderedH = m_GameH * m_Scale;
+    m_OffsetX = (screenW - renderedW) * 0.5f;
+    m_OffsetY = (screenH - renderedH) * 0.5f;
+
+    static bool firstFrame = true;
+    if (firstFrame) {
+        LOG_DEBUG("Renderer2D: screen=" + std::to_string(screenW) + "x" + std::to_string(screenH)
+                + " scale=" + std::to_string(m_Scale)
+                + " offset=(" + std::to_string(m_OffsetX) + "," + std::to_string(m_OffsetY) + ")");
+        firstFrame = false;
+    }
+
     ::Rectangle src  = { 0, 0, (float)m_GameW, -(float)m_GameH }; // flip Y (OpenGL convention)
-    ::Rectangle dest = { m_OffsetX, m_OffsetY, (float)m_GameW, (float)m_GameH };
+    ::Rectangle dest = { m_OffsetX, m_OffsetY, renderedW, renderedH };
 
     BeginDrawing();
     ClearBackground({0, 0, 0, 255});

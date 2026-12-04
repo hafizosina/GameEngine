@@ -3,52 +3,62 @@
         {
             "action": "move_up",
             "keyboard": "W",
-            "gamepad": "LEFT_STICK_UP"
+            "gamepad": "LEFT_STICK_UP",
+            "touch": "joystick_y_negative"
         },
         {
             "action": "move_down",
             "keyboard": "S",
-            "gamepad": "LEFT_STICK_DOWN"
+            "gamepad": "LEFT_STICK_DOWN",
+            "touch": "joystick_y_positive"
         },
         {
             "action": "move_left",
             "keyboard": "A",
-            "gamepad": "LEFT_STICK_LEFT"
+            "gamepad": "LEFT_STICK_LEFT",
+            "touch": "joystick_x_negative"
         },
         {
             "action": "move_right",
             "keyboard": "D",
-            "gamepad": "LEFT_STICK_RIGHT"
+            "gamepad": "LEFT_STICK_RIGHT",
+            "touch": "joystick_x_positive"
         },
         {
             "action": "jump",
             "keyboard": "SPACE",
-            "gamepad": "BUTTON_A"
+            "gamepad": "BUTTON_A",
+            "touch": ""
         },
         {
             "action": "attack",
             "keyboard": "J",
-            "gamepad": "BUTTON_X"
+            "gamepad": "BUTTON_X",
+            "touch": ""
         },
         {
             "action": "interact",
             "keyboard": "E",
-            "gamepad": "BUTTON_B"
+            "gamepad": "BUTTON_B",
+            "touch": ""
         },
         {
             "action": "pause",
             "keyboard": "ESCAPE",
-            "gamepad": "BUTTON_START"
+            "gamepad": "BUTTON_START",
+            "touch": ""
         },
         {
             "action": "debug",
             "keyboard": "F1",
-            "gamepad": ""
+            "gamepad": "",
+            "touch": ""
         },
         {
             "action": "run",
             "keyboard": "LEFT_SHIFT",
-            "gamepad": "LEFT_THUMB"
+            "gamepad": "LEFT_THUMB",
+            "touch": ""
         }
     ]
 }

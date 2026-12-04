@@ -56,15 +56,43 @@ void Application::Init(const std::string& gameRoot) {
     ServiceLocator::Register(&m_UI);
 
     s_Running = true;
+
+#ifdef PLATFORM_ANDROID
+    // Disable raylib's default behaviour of setting WindowShouldClose on KEY_BACK.
+    // We intercept KEY_BACK manually so scenes can handle it before the app quits.
+    SetExitKey(KEY_NULL);
+#endif
+
     LOG_INFO("Application initialized");
 }
 
 void Application::Run() {
     LOG_INFO("Entering main loop...");
 
+#ifdef PLATFORM_ANDROID
+    bool wasFocused = true;
+#endif
+
     while (s_Running && !m_Window.ShouldClose()) {
         m_Timer.Tick();
         float dt = m_Timer.GetDeltaTime();
+
+#ifdef PLATFORM_ANDROID
+        // Detect app backgrounding/foregrounding and dispatch lifecycle hooks.
+        // Timer is ticked above even while backgrounded to prevent a huge dt spike on resume.
+        bool focused = IsWindowFocused();
+        if (wasFocused && !focused) {
+            m_SceneManager.PauseTop();
+            m_Audio.PauseMusic();
+            LOG_INFO("App backgrounded — scene paused, music suspended");
+        } else if (!wasFocused && focused) {
+            m_SceneManager.ResumeTop();
+            m_Audio.ResumeMusic();
+            LOG_INFO("App foregrounded — scene resumed, music resumed");
+        }
+        wasFocused = focused;
+        if (!focused) continue;
+#endif
 
         ProcessInput();
         m_Async.Flush();
@@ -99,7 +127,18 @@ void Application::Quit() {
 void Application::ProcessInput() {
     m_Input.Update();
 
+#ifdef PLATFORM_ANDROID
+    // Back button: give the active scene a chance to handle it (e.g. pause → back → menu).
+    // If not handled, quit. SetExitKey(KEY_NULL) in Init() prevents raylib from auto-exiting.
+    if (IsKeyPressed(KEY_BACK)) {
+        if (!m_SceneManager.HandleBack())
+            Application::Quit();
+    }
+#endif
+
 #ifdef ENGINE_DEBUG
+#ifndef PLATFORM_ANDROID
+    // Desktop: F1/F2/F3 toggle each overlay, F5 hot-reloads config.
     if (Keyboard::IsPressed(KEY_F1)) m_ShowColliders = !m_ShowColliders;
     if (Keyboard::IsPressed(KEY_F2)) m_ShowAssets    = !m_ShowAssets;
     if (Keyboard::IsPressed(KEY_F3)) m_ShowProfiler  = !m_ShowProfiler;
@@ -110,6 +149,24 @@ void Application::ProcessInput() {
         m_Data.Reload("config/keybinds.json");
         LOG_INFO("Config hot-reloaded (F5)");
     }
+#else
+    // Android: 3-finger tap cycles overlays: none → colliders → assets → profiler → none.
+    {
+        bool threeDown = (GetTouchPointCount() >= 3);
+        if (threeDown && !m_ThreeFingerWasDown) {
+            if      (!m_ShowColliders && !m_ShowAssets && !m_ShowProfiler) {
+                m_ShowColliders = true;
+            } else if (m_ShowColliders && !m_ShowAssets && !m_ShowProfiler) {
+                m_ShowColliders = false; m_ShowAssets = true;
+            } else if (m_ShowAssets && !m_ShowProfiler) {
+                m_ShowAssets = false; m_ShowProfiler = true;
+            } else {
+                m_ShowProfiler = false;
+            }
+        }
+        m_ThreeFingerWasDown = threeDown;
+    }
+#endif
 #endif
 }
 
@@ -137,6 +194,7 @@ void Application::Render() {
     m_Renderer.Begin();
 
         m_SceneManager.Render();
+        m_Input.RenderOverlays(m_Renderer);
 
 #ifdef ENGINE_DEBUG
         if (m_Data.settings.gameplay.showFPS)

@@ -17,8 +17,9 @@ public:
     std::function<void(const std::string&)> onChange;
 
 private:
-    bool  m_Focused     = false;
-    float m_CursorBlink = 0.f;
+    bool  m_Focused       = false;
+    float m_CursorBlink   = 0.f;
+    int   m_PrevTouchCount = 0;
 };
 
 } // namespace Zhenzhu

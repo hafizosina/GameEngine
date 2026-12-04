@@ -1,5 +1,6 @@
 #include "ui/core/UICanvas.hpp"
 #include "core/ServiceLocator.hpp"
+#include "core/Window.hpp"
 #include "renderer/Renderer2D.hpp"
 #include <raylib.h>
 
@@ -33,8 +34,25 @@ void UICanvas::Render(const UIContext& ctx) {
 
 Rect UICanvas::GetBounds() const {
     auto* r = ServiceLocator::Get<Renderer2D>();
-    if (r) return { 0.f, 0.f, (float)r->GetGameWidth(), (float)r->GetGameHeight() };
-    return { 0.f, 0.f, (float)GetScreenWidth(), (float)GetScreenHeight() };
+    float w = r ? (float)r->GetGameWidth()  : (float)GetScreenWidth();
+    float h = r ? (float)r->GetGameHeight() : (float)GetScreenHeight();
+
+    // On Android the device safe area (notch / nav bar) is non-zero.
+    // Convert screen-pixel insets → game-pixel insets using the render scale.
+    auto* win = ServiceLocator::Get<Window>();
+    if (win && r) {
+        SafeArea sa = win->GetSafeArea();
+        if (sa.top || sa.bottom || sa.left || sa.right) {
+            float scale = r->GetScale();
+            return {
+                sa.left   / scale,
+                sa.top    / scale,
+                w - (float)(sa.left + sa.right)  / scale,
+                h - (float)(sa.top  + sa.bottom) / scale
+            };
+        }
+    }
+    return { 0.f, 0.f, w, h };
 }
 
 } // namespace Zhenzhu

@@ -24,7 +24,7 @@ public:
 private:
     enum class BtnState { Normal, Hovered, Pressed };
     BtnState m_State     = BtnState::Normal;
-    bool     m_PrevDown  = false;
+    bool     m_WasActive = false;
 };
 
 } // namespace Zhenzhu

@@ -14,6 +14,10 @@ public:
     virtual void Update(float dt) = 0;
     virtual void Render()         = 0;
 
+    // Android back button. Return true if handled (suppresses default quit).
+    // Default: not handled → Application will call Quit().
+    virtual bool HandleBack()     { return false; }
+
     // Debug overlay: returns the scene's ECS registry (nullptr for UI-only scenes)
     virtual Registry* GetRegistry() { return &m_Registry; }
 

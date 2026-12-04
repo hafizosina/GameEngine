@@ -15,32 +15,41 @@ UIButton::UIButton(const std::string& l) : label(l) {
 void UIButton::Update(const UIContext& ctx, float dt) {
     if (!visible || !enabled) return;
 
-    Vec2 mouse = ctx.input->GetMouse().GetPosition();
-    bool hovered = Math2D::PointInRect(mouse, m_ScreenRect);
-    bool down = ctx.input->GetMouse().IsButtonDown(MOUSE_BUTTON_LEFT);
-    bool released = ctx.input->GetMouse().IsButtonReleased(MOUSE_BUTTON_LEFT);
+    // Hover: any active touch point inside the rect, or mouse on desktop.
+    bool hovered = false;
+    if (!ctx.touchPoints.empty()) {
+        for (const Vec2& pt : ctx.touchPoints)
+            if (Math2D::PointInRect(pt, m_ScreenRect)) { hovered = true; break; }
+    } else {
+        hovered = Math2D::PointInRect(ctx.mouseGame, m_ScreenRect);
+    }
 
-    if (hovered) {
-        if (m_State == BtnState::Normal && !soundHover.empty() && ctx.audio && ctx.resources) {
+    // Active: hovering AND finger/button is held down.
+    bool active = hovered && (!ctx.touchPoints.empty()
+        || ctx.input->GetMouse().IsButtonDown(MOUSE_BUTTON_LEFT));
+
+    // Click fires when the button transitions from active → inactive.
+    bool clicked = m_WasActive && !active;
+
+    if (hovered && m_State == BtnState::Normal) {
+        if (!soundHover.empty() && ctx.audio && ctx.resources) {
             Sound s = ctx.resources->LoadSound(soundHover);
             ctx.audio->PlaySound(s);
         }
-        m_State = down ? BtnState::Pressed : BtnState::Hovered;
-        animator.SetTarget(ctx.theme->HoverScale(), 1.f, ctx.theme->TransitionDur());
-        
-        if (released && m_PrevDown) {
-            if (!soundClick.empty() && ctx.audio && ctx.resources) {
-                Sound s = ctx.resources->LoadSound(soundClick);
-                ctx.audio->PlaySound(s);
-            }
-            if (onClick) onClick();
-        }
-    } else {
-        m_State = BtnState::Normal;
-        animator.SetTarget(1.f, 1.f, ctx.theme->TransitionDur());
     }
 
-    m_PrevDown = down && hovered;
+    m_State = hovered ? (active ? BtnState::Pressed : BtnState::Hovered) : BtnState::Normal;
+    animator.SetTarget(hovered ? ctx.theme->HoverScale() : 1.f, 1.f, ctx.theme->TransitionDur());
+
+    if (clicked) {
+        if (!soundClick.empty() && ctx.audio && ctx.resources) {
+            Sound s = ctx.resources->LoadSound(soundClick);
+            ctx.audio->PlaySound(s);
+        }
+        if (onClick) onClick();
+    }
+
+    m_WasActive = active;
     animator.Update(dt);
 
     UINode::Update(ctx, dt);

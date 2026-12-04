@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application' version '8.2.2'
+}
+
+android {
+    namespace      'com.zhenzhu.mygame'
+    compileSdk     36        // platform installed on this machine
+
+    defaultConfig {
+        applicationId  'com.zhenzhu.mygame'
+        minSdk         26          // Android 8.0 — matches NDK API level in SConstruct
+        targetSdk      36
+        versionCode    1
+        versionName    '0.1.0'
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    // Point Gradle at our custom source layout.
+    // Assets come from the game/ folder — no duplication needed.
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            res.srcDirs      = ['res']
+            // Staged by stageGameAssets below, NOT pointed straight at ../game/*.
+            // The engine resolves paths like "game/config/settings.json" and
+            // "game/assets/textures/x.png" on every platform, so the APK has to keep
+            // that structure. Listing ../game/assets and ../game/config directly would
+            // merge their CONTENTS into the assets root and every lookup would miss.
+            assets.srcDirs   = [layout.buildDirectory.dir('assets-staging').get().asFile]
+            // Pre-built .so produced by: scons platform=android debug=0
+            jniLibs.srcDirs  = ['jni']
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable    true
+            jniDebuggable true
+        }
+        release {
+            minifyEnabled false
+            // APK is unsigned by default — add a signingConfig block before publishing to Play Store
+        }
+    }
+
+    // Suppress "no Java/Kotlin source" lint error — NativeActivity needs no app code.
+    lint {
+        disable 'NativeMethodsMissingTryCatch'
+    }
+}
+
+// ── Asset staging ────────────────────────────────────────────────────────────
+// Mirrors the desktop layout inside the APK:
+//   assets/game/assets/...   ← game/assets/
+//   assets/game/config/...   ← game/config/
+tasks.register('stageGameAssets', Copy) {
+    into layout.buildDirectory.dir('assets-staging')
+    into('game/assets') { from '../game/assets' }
+    into('game/config') { from '../game/config' }
+}
+
+tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+    dependsOn 'stageGameAssets'
+}

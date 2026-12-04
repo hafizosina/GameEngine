@@ -11,11 +11,13 @@ public:
     void Init(int gameW = 1280, int gameH = 720);
     void Shutdown();
 
-    // Offset of the game viewport on the actual screen (non-zero in fullscreen).
-    // Subtract from raw mouse position to get game-space coordinates.
-    Vec2 GetViewportOffset() const { return {m_OffsetX, m_OffsetY}; }
-    int  GetGameWidth()  const { return m_GameW; }
-    int  GetGameHeight() const { return m_GameH; }
+    // Offset of the game viewport on the actual screen (non-zero when letterboxed).
+    // Subtract from raw screen position to get game-space coordinates.
+    Vec2  GetViewportOffset() const { return {m_OffsetX, m_OffsetY}; }
+    // Scale factor applied when compositing the game viewport onto the screen.
+    float GetScale()          const { return m_Scale; }
+    int   GetGameWidth()  const { return m_GameW; }
+    int   GetGameHeight() const { return m_GameH; }
 
     void Begin();  // renders into game-resolution RenderTexture
     void End();    // composites RenderTexture centered on screen, black bars
@@ -55,6 +57,7 @@ private:
     int             m_GameH      = 720;
     float           m_OffsetX    = 0.f;
     float           m_OffsetY    = 0.f;
+    float           m_Scale      = 1.f;
 };
 
 } // namespace Zhenzhu

@@ -1,6 +1,7 @@
 #include "ui/widgets/UISlider.hpp"
 #include "ui/style/UITheme.hpp"
 #include "input/InputManager.hpp"
+#include <raylib.h>
 #include <algorithm>
 
 namespace Zhenzhu {
@@ -13,9 +14,21 @@ UISlider::UISlider(float min, float max) : minVal(min), maxVal(max), value(min) 
 void UISlider::Update(const UIContext& ctx, float dt) {
     if (!visible || !enabled) return;
 
-    Vec2 mouse = ctx.input->GetMouse().GetPosition();
-    bool down = ctx.input->GetMouse().IsButtonDown(MOUSE_BUTTON_LEFT);
-    bool pressed = ctx.input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT);
+    // On touch: any finger in the rect starts dragging; first finger tracks position.
+    // On desktop: use mouse.
+    Vec2 mouse   = ctx.touchPoints.empty() ? ctx.mouseGame : ctx.touchPoints[0];
+    bool down    = ctx.touchPoints.empty()
+        ? ctx.input->GetMouse().IsButtonDown(MOUSE_BUTTON_LEFT)
+        : (GetTouchPointCount() > 0);
+    bool pressed = ctx.touchPoints.empty()
+        ? ctx.input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT)
+        : false; // touch start detected via hover + !m_Dragging below
+
+    // Touch: begin drag when a touch point enters the rect and dragging hasn't started.
+    if (!ctx.touchPoints.empty() && !m_Dragging) {
+        for (const Vec2& pt : ctx.touchPoints)
+            if (Math2D::PointInRect(pt, m_ScreenRect)) { m_Dragging = true; break; }
+    }
 
     if (pressed && Math2D::PointInRect(mouse, m_ScreenRect)) {
         m_Dragging = true;

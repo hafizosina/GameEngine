@@ -1,7 +1,7 @@
 #include "assets/AssetTracker.hpp"
 #include "data/AssetDB.hpp"
 #include "utils/Logger.hpp"
-#include <filesystem>
+#include "platform/FileSystem.hpp"
 
 namespace Zhenzhu {
 
@@ -19,9 +19,9 @@ void AssetTracker::RescanStatus() {
         AssetEntry* mutableEntry = m_DB->GetEntryMutable(entry.id);
         if (!mutableEntry) continue;
 
-        if (!entry.realPath.empty() && std::filesystem::exists(entry.realPath)) {
+        if (!entry.realPath.empty() && FileSystem::Exists(entry.realPath)) {
             mutableEntry->status = AssetStatus::REAL;
-        } else if (!entry.placeholderPath.empty() && std::filesystem::exists(entry.placeholderPath)) {
+        } else if (!entry.placeholderPath.empty() && FileSystem::Exists(entry.placeholderPath)) {
             mutableEntry->status = AssetStatus::PLACEHOLDER;
         } else {
             mutableEntry->status = AssetStatus::MISSING;
@@ -41,11 +41,13 @@ std::string AssetTracker::Resolve(const std::string& id) {
     }
 
     if (entry->status == AssetStatus::REAL) {
-        return entry->realPath;
+        return FileSystem::ResolvePath(entry->realPath);
     }
 
     if (entry->status == AssetStatus::PLACEHOLDER) {
-        return entry->placeholderPath;
+        // On Android, baked placeholders live in internal storage, not the APK.
+        // ResolvePath detects which location has the file and returns the right path.
+        return FileSystem::ResolvePath(entry->placeholderPath);
     }
 
     if (entry->status == AssetStatus::MISSING) {
@@ -105,15 +107,19 @@ void AssetTracker::BakeMissing(bool forceAll) {
     for (auto& entry : toBake) {
         if (entry.placeholderPath.empty()) continue;
 
+        // On Android, the APK bundle is read-only. Baked placeholders must be written
+        // to internal storage. WritablePath returns the same path on Linux.
+        std::string outPath = FileSystem::WritablePath(entry.placeholderPath);
+
         if (entry.type == AssetType::TEXTURE) {
             if (m_TextureBaker) {
-                if (m_TextureBaker(entry.id, entry.placeholderPath)) anyBaked = true;
+                if (m_TextureBaker(entry.id, outPath)) anyBaked = true;
             } else {
                 LOG_WARN("AssetTracker: no TextureBaker registered — skipping " + entry.id);
             }
         } else if (entry.type == AssetType::SOUND || entry.type == AssetType::MUSIC) {
             if (m_SoundBaker) {
-                if (m_SoundBaker(entry.id, entry.placeholderPath)) anyBaked = true;
+                if (m_SoundBaker(entry.id, outPath)) anyBaked = true;
             } else {
                 LOG_WARN("AssetTracker: no SoundBaker registered — skipping " + entry.id);
             }

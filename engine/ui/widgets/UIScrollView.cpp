@@ -13,8 +13,13 @@ UIScrollView::UIScrollView() {
 void UIScrollView::Update(const UIContext& ctx, float dt) {
     if (!visible || !enabled) return;
 
-    Vec2 mouse = ctx.input->GetMouse().GetPosition();
-    bool hovered = Math2D::PointInRect(mouse, m_ScreenRect);
+    bool hovered = false;
+    if (!ctx.touchPoints.empty()) {
+        for (const Vec2& pt : ctx.touchPoints)
+            if (Math2D::PointInRect(pt, m_ScreenRect)) { hovered = true; break; }
+    } else {
+        hovered = Math2D::PointInRect(ctx.mouseGame, m_ScreenRect);
+    }
 
     if (hovered) {
         float wheel = GetMouseWheelMove();
@@ -56,9 +61,14 @@ void UIScrollView::Update(const UIContext& ctx, float dt) {
 void UIScrollView::Render(const UIContext& ctx) {
     if (!visible) return;
 
-    // Use raylib scissor for clipping
-    // Need to handle DPI/Scale if any (GetWindowScaleDPI is useful here if needed)
-    BeginScissorMode((int)m_ScreenRect.x, (int)m_ScreenRect.y, (int)m_ScreenRect.w, (int)m_ScreenRect.h);
+    // BeginScissorMode takes screen-space pixels; convert from game-space.
+    Vec2  off   = ctx.renderer->GetViewportOffset();
+    float scale = ctx.renderer->GetScale();
+    BeginScissorMode(
+        (int)(m_ScreenRect.x * scale + off.x),
+        (int)(m_ScreenRect.y * scale + off.y),
+        (int)(m_ScreenRect.w * scale),
+        (int)(m_ScreenRect.h * scale));
 
     for (auto& child : m_Children) {
         if (child->visible)

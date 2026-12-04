@@ -13,18 +13,35 @@ UITextInput::UITextInput(const std::string& p) : placeholder(p) {
 void UITextInput::Update(const UIContext& ctx, float dt) {
     if (!visible || !enabled) return;
 
-    Vec2 mouse = ctx.input->GetMouse().GetPosition();
-    bool pressed = ctx.input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT);
+    // Focus detection — works for mouse (desktop) and first-touch-down (Android).
+    bool justPressed = false;
+    bool hitThis     = false;
 
-    if (pressed) {
-        m_Focused = Math2D::PointInRect(mouse, m_ScreenRect);
+    int touchCount = (int)ctx.touchPoints.size();
+    if (touchCount > 0) {
+        // "Just pressed" = first frame any finger is touching (0 → N).
+        if (m_PrevTouchCount == 0) {
+            justPressed = true;
+            for (const Vec2& pt : ctx.touchPoints)
+                if (Math2D::PointInRect(pt, m_ScreenRect)) { hitThis = true; break; }
+        }
+    } else {
+        justPressed = ctx.input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT);
+        hitThis     = Math2D::PointInRect(ctx.mouseGame, m_ScreenRect);
+    }
+    m_PrevTouchCount = touchCount;
+
+    if (justPressed) {
+        bool wasFocused = m_Focused;
+        m_Focused = hitThis;
+        (void)wasFocused;
+        // TODO: ShowSoftKeyboard()/HideSoftKeyboard() when raylib exposes them on Android.
     }
 
     if (m_Focused) {
         m_CursorBlink += dt;
         if (m_CursorBlink >= 1.0f) m_CursorBlink = 0.f;
 
-        // 1. Get characters
         int key = GetCharPressed();
         while (key > 0) {
             if ((key >= 32) && (key <= 125) && (text.length() < (size_t)maxLength)) {
@@ -34,7 +51,6 @@ void UITextInput::Update(const UIContext& ctx, float dt) {
             key = GetCharPressed();
         }
 
-        // 2. Handle backspace
         if (IsKeyPressed(KEY_BACKSPACE)) {
             if (!text.empty()) {
                 text.pop_back();

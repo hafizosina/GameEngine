@@ -23,7 +23,7 @@ Use `FiniteStateMachine` for anything with discrete modes (Idle, Chase, Attack, 
 
 ```cpp
 #include "ecs/components/FiniteStateMachine.hpp"
-#include "ecs/components/AIBehaviors.hpp"
+#include "ai/AIBehaviors.hpp"   // game layer: game/src/ai/
 
 constexpr StateID IDLE  = 0;
 constexpr StateID CHASE = 1;
@@ -142,7 +142,7 @@ m_MoveSys.Update(m_Registry, dt);
 All methods are `static`. Pass them directly into FSM / GOAP / Utility `onUpdate` lambdas.
 
 ```cpp
-#include "ecs/components/AIBehaviors.hpp"
+#include "ai/AIBehaviors.hpp"   // game layer: game/src/ai/
 
 // Move toward Target component at speed px/s
 AIBehaviors::SeekTarget(reg, entity, dt, speed);

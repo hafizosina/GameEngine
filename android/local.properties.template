@@ -1,0 +1,9 @@
+# Copy this file to local.properties and fill in the paths for your machine.
+# local.properties is in .gitignore — never commit it.
+
+# Android SDK root (used by Gradle)
+sdk.dir=/home/YOUR_USER/Android/Sdk
+
+# Android NDK root (used by SConstruct via ANDROID_NDK_HOME env var)
+# Also set: export ANDROID_NDK_HOME=/path/to/ndk
+ndk.dir=/home/YOUR_USER/Android/Sdk/ndk/26.3.11579264

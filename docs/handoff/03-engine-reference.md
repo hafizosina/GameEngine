@@ -1,0 +1,492 @@
+# 03 — Engine reference
+
+Signatures below are copied from the current headers, not from memory. Anything marked *(raylib type)* is
+a leak of a vendor type into the engine API — see `02-rules.md` § Known deviations.
+
+---
+
+## core/
+
+### `Application`
+```cpp
+void Init(const std::string& gameRoot = "");   // "game" in this project
+void Run();
+void Shutdown();
+static void Quit();
+```
+Owns every subsystem by value (`Window m_Window; DataManager m_Data; ...`), boots them in the fixed order,
+registers each into `ServiceLocator`, and runs the frame loop. Also owns the debug overlay toggles
+(`m_ShowColliders/m_ShowAssets/m_ShowProfiler`), the `FrameProfiler`, the F1–F5 hotkeys, the Android
+3-finger overlay cycle, the Android focus-change pause/resume, and the back-button intercept.
+
+### `ServiceLocator` — the only global
+```cpp
+template<typename T> static void Register(T* service);
+template<typename T> static T*   Get();        // logs LOG_ERROR and returns nullptr if missing
+static void Clear();
+```
+Backed by `unordered_map<type_index, void*>`. `Get<T>()` returning `nullptr` is the standard failure mode
+when something is used before its boot step.
+
+### `Window`
+```cpp
+struct SafeArea { int top, bottom, left, right; };   // Android notch / nav-bar insets, pixels
+
+void     Create(const EngineConfig& config);
+void     Close();
+bool     ShouldClose() const;
+void     SetTitle(const std::string&);
+void     SetFullscreen(bool);
+void     SetOrientation(bool landscape);
+SafeArea GetSafeArea() const;
+int      GetWidth() const;  int GetHeight() const;  bool IsFullscreen() const;
+```
+
+### `Timer`
+```cpp
+void  Tick();                 // once per frame
+float GetDeltaTime() const;
+float GetFixedStep() const;   // 1/60 s
+float GetElapsed() const;
+int   GetFPS() const;
+bool  ShouldFixedUpdate();    // call in a while-loop; drains an accumulator
+```
+
+### `EngineConfig`
+Plain struct filled from `SettingsDB`: `windowWidth/Height, title, targetFPS, fullscreen, resizable,
+vsync, masterVolume, sfxVolume, musicVolume`.
+
+---
+
+## platform/ — the Android abstraction
+
+```cpp
+struct Platform {                     // compile-time, no runtime branch
+    static constexpr PlatformID Current;    // PlatformID::Linux | ::Android
+    static constexpr bool IsAndroid, IsDesktop;
+};
+
+class FileSystem {
+    static std::string ResolvePath(const std::string& relativePath);  // read path (APK or disk)
+    static std::string WritablePath(const std::string& relativePath); // always writable
+    static bool        Exists(const std::string& relativePath);
+    static std::string ReadFile(const std::string& relativePath);     // whole file as a string
+};
+```
+
+How it behaves per platform:
+
+| Call | Linux | Android |
+|---|---|---|
+| `ReadFile` | `std::ifstream` | raylib `LoadFileData` (reads out of the APK) |
+| `Exists` | `std::filesystem::exists` | probes the APK via `LoadFileData`, then falls back to `WritablePath` |
+| `ResolvePath` | game root + path | APK path if found there, else `WritablePath` — so baked placeholders resolve to internal storage |
+| `WritablePath` | same as `ResolvePath` | `GetApplicationDirectory()`-based internal storage |
+
+`Serializer::LoadFile` goes through `FileSystem::ReadFile`, so **all six config JSONs load unchanged from
+inside an APK**. `AssetTracker::Resolve` goes through `ResolvePath`, and `BakeMissing` writes through
+`WritablePath`.
+
+---
+
+## data/ — config
+
+`DataManager` owns six DBs as public members and is the only thing that parses JSON:
+
+```cpp
+SettingsDB settings;  KeybindDB keybinds;  ThemeDB theme;
+GameConfigDB gameConfig;  AssetDB assets;  SceneDB scenes;
+
+void Init(const std::string& gameRoot = "");   // loads <root>/config/*.json
+void Reload(const std::string& filePath);      // F5 hot reload; matches by filename substring
+```
+A missing or empty file is a `LOG_WARN` and the DB keeps its defaults — the game still boots.
+
+| DB | File | Access style |
+|---|---|---|
+| `SettingsDB` | `settings.json` | typed structs: `settings.display.width`, `settings.debug.drawCollisions` |
+| `KeybindDB` | `keybinds.json` | `KeyBinding { action, keyboard, gamepad, touch }` list → consumed by `InputManager::Init` |
+| `ThemeDB` | `ui_theme.json` | colors / fonts / sizes → `UITheme` |
+| `GameConfigDB` | `game_config.json` | dotted paths: `GetFloat("player.speed", 250.f)`, `GetInt(...)` |
+| `AssetDB` | `assets.json` | `AssetEntry` records, paths made relative to the game root |
+| `SceneDB` | `scenes.json` | scene registry |
+
+---
+
+## assets/ + resources/ — the asset pipeline
+
+```cpp
+enum class AssetType   { TEXTURE, FONT, SOUND, MUSIC, DATA };
+enum class AssetStatus { REAL, PLACEHOLDER, MISSING };
+struct AssetEntry { std::string id, realPath, placeholderPath; AssetType type; AssetStatus status; };
+
+class AssetTracker {
+    using BakerFn = std::function<bool(const std::string& assetId, const std::string& outputPath)>;
+    void Init(AssetDB*);
+    void RescanStatus();
+    std::string Resolve(const std::string& id);
+    AssetStatus GetStatus(const std::string& id);
+    std::vector<AssetEntry> GetAllPlaceholders() const;
+    std::vector<AssetEntry> GetAllMissing() const;
+    void RegisterTextureBaker(BakerFn);     // game supplies the generator
+    void RegisterSoundBaker(BakerFn);
+    void BakeMissing(bool forceAll = false);
+    void Report() const;                    // status table to the log
+};
+
+class ResourceManager {
+    void Init(AssetTracker*, AsyncManager*);
+    Texture2D LoadTexture(const std::string& id);   // (raylib type)
+    Font      LoadFont(const std::string& id);
+    Sound     LoadSound(const std::string& id);
+    Music     LoadMusic(const std::string& id);
+    Json      LoadData(const std::string& id);
+    void LoadTextureAsync(const std::string& id, std::function<void(Texture2D)> onDone);
+    void Unload(const std::string& id);
+    void UnloadUnused(const std::unordered_set<std::string>& activeIds);
+    void Clear();
+    void GetCacheStats() const;
+};
+```
+One cache per type, keyed by ID. Loading the same ID ten times reads disk once. There are currently
+**16 asset entries** in `game/config/assets.json`.
+
+---
+
+## async/ + pool/
+
+```cpp
+class AsyncManager {
+    void Init(); void Shutdown();
+    void Flush();                                   // main thread: run completed callbacks
+    template<typename T> AsyncHandle<T> Submit(std::function<std::any()> payload,
+                                               JobPriority = JobPriority::NORMAL);
+    template<typename T> void SubmitWithCallback(std::function<std::any()>, JobPriority,
+                                                 std::function<void(T)> onDone);
+    MainThreadDispatcher& GetDispatcher();
+};
+```
+`ThreadPool` runs jobs; results are marshalled back through `MainThreadDispatcher::Queue` and delivered
+during `Flush()`. **GPU and audio calls only on the main thread.**
+
+```cpp
+class PoolManager {
+    template<typename T> void Register(const std::string& name, std::size_t preWarmCount = 0);
+    template<typename T> ObjectPool<T>* Get(const std::string& name);
+    void Clear();
+};
+```
+`ObjectPool<T>` has `Acquire()` / `Release(T*)` / `PreWarm(n)`. Pools are owned by the scene, never by a
+component — components hold a raw `ObjectPool<T>*` plus the object pointer (see `PooledBullet` in
+`04-game-layer.md`).
+
+---
+
+## ecs/
+
+```cpp
+class Registry {                    // thin EnTT wrapper
+    Entity CreateEntity();  void Destroy(Entity);  bool IsValid(Entity) const;  void Clear();
+    template<typename T, typename... A> decltype(auto) Emplace(Entity, A&&...);
+    template<typename T> void Remove(Entity);
+    template<typename T> T& Get(Entity);
+    template<typename T> bool Has(Entity) const;
+    template<typename... T> auto View();
+    entt::registry& Raw();           // escape hatch; systems take entt::registry& in callbacks
+};
+```
+`Entity` is `entt::entity`. Systems and callbacks mix `Registry&` and `entt::registry&` — component
+callbacks (`Script::update`, `FSMAction`, `TimerComponent::onTimeout`) take the raw `entt::registry&`,
+while systems take `Registry&`.
+
+### Components (`engine/ecs/components/`)
+
+| Component | Fields |
+|---|---|
+| `Transform2D` | `position`, `rotation`, `scale` |
+| `Velocity2D` | `linear` (`Vec2`), angular |
+| `Health` | `current`, `max`, `std::function<void(entt::entity, Registry&)> onDied` |
+| `DealsDamage` | `int amount` |
+| `Sprite` | `Texture2D texture` *(raylib)*, `src`, `origin`, `rotation`, `scale`, `tint`, `flipX/Y`, `visible` |
+| `Animator` | frames, currentFrame, frameTimer, fps |
+| `Collider2D` | `ColliderShape shape {Box,Circle}`, `size` (Box: w/h, Circle: `size.x` = radius), `offset`, `isTrigger`, `debugColor` |
+| `SolidObject` | `uint32_t layer`, `uint32_t mask`, `CollidesWith(other)` |
+| `Contacts` | `entt::entity entities[16]`, `count`, `Add/Clear/Has` — **polled collision output** |
+| `Sensor` | shape, `size`, `offset`, `entt::entity hits[32]`, `hitCount`, `Add/Clear/Contains` |
+| `SpawnQueue` | `typeId`, `Entry{origin,direction} entries[8]`, `count`, `Push/Clear` |
+| `TimerComponent` | `timeLeft`, `onTimeout(registry, entity)`, `repeat`, `duration` |
+| `Script` | `std::function<void(entt::registry&, Entity, float dt)> update` |
+| `FiniteStateMachine` | `states`, `transitions`, `current`, `previous`, `AddState/AddTransition/FindState` |
+| `GOAPAgent` | goals, action pool, active plan (greedy single-action planner) |
+| `UtilityAIAgent` | scored actions, hysteresis threshold, reselect cooldown |
+| `RigidBody2D` | Box2D body type + mass (Box2D path only) |
+| `AudioSource` | sound ref, volume, autoPlay |
+| `Tags` | `IsPlayer IsEnemy IsWall IsDead IsGrounded IsTrigger IsStatic IsBullet IsParticle` |
+
+FSM detail:
+```cpp
+using StateID      = int;  constexpr StateID FSM_NULL_STATE = -1;
+using FSMAction    = std::function<void(entt::registry&, Entity, float dt)>;
+using FSMCondition = std::function<bool(entt::registry&, Entity, float dt)>;
+struct FSMState      { StateID id; std::string name; FSMAction onEnter, onUpdate, onExit; };
+struct FSMTransition { StateID from /*FSM_NULL_STATE = any*/, to; FSMCondition condition; };
+```
+`FSMSystem` auto-enters `states[0]` when `current == FSM_NULL_STATE`, evaluates transitions, then runs
+`onExit`/`onEnter`/`onUpdate` as appropriate.
+
+### Systems (`engine/ecs/systems/`)
+
+| System | Signature | What it does |
+|---|---|---|
+| `ScriptSystem` | `Update(Registry&, float)` | calls every `Script::update` |
+| `TimerSystem` | `Update(Registry&, float)` | counts down `TimerComponent`, fires `onTimeout`, repeats if asked |
+| `SpawnSystem` | `Register(int typeId, Handler)` + `Update(Registry&)` | drains each `SpawnQueue` into the handler registered for its `typeId`, then `Clear()`s it. `using Handler = std::function<void(Registry&, entt::entity, Vec2 origin, Vec2 dir)>` |
+| `SensorSystem` | `Update(Registry&)` | fills `Sensor::hits` with everything overlapping the sensor shape |
+| `FSMSystem` | `Update(Registry&, float)` | drives `FiniteStateMachine` |
+| `GOAPSystem` | `Update(Registry&, float)` | picks the highest-priority satisfiable goal, then the cheapest valid action |
+| `UtilityAISystem` | `Update(Registry&, float)` | scores all actions, switches only past the hysteresis threshold / cooldown |
+| `MovementSystem2D` | `Update(Registry&, float)` | `Transform2D += Velocity2D * dt` |
+| `SolidCollisionSystem` | `Update(Registry&)` | penetration push-out for `SolidObject + Collider2D`: circle-circle, circle-box, box-box; dynamic vs static pushes the dynamic fully, dynamic vs dynamic splits the push and adjusts velocities |
+| `WallCollisionSystem<Tag>` | `Update(Registry&)` | template variant resolving movers against tagged static walls (AABB) |
+| `CollisionSystem2D` | `Update(Registry&)` | pairwise overlap test; lazily emplaces and fills `Contacts` (no EventBus, no allocation) |
+| `DamageOnContactSystem` | `Update(Registry&)` | for each `DealsDamage + Contacts`, subtracts from the other entity's `Health`; on `current <= 0` copies and calls `onDied`, else destroys |
+| `HealthSystem` | `Update(Registry&)` | legacy hp<=0 cleanup path |
+| `AnimationSystem` | `Update(Registry&, float)` | advances `Animator` frames |
+| `RenderSystem2D` | `Render(Registry&, Renderer2D&)` | draws `Transform2D + Sprite` |
+
+There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed.
+
+---
+
+## physics/ — the Box2D path (present, lightly used)
+
+`PhysicsWorld2D` wraps a `b2World` (gravity from `GameConfigDB`), `PhysicsSystem2D` syncs
+`Transform2D` ↔ Box2D bodies around `Step(fixedDt)` and publishes `CollisionEvent`. Each entity owns its
+shape through a `unique_ptr` (a leak fixed in phase 7). The demo game does **not** route its entities
+through this; it uses `SolidCollisionSystem` + `Contacts` instead.
+
+---
+
+## renderer/
+
+```cpp
+class Renderer2D {
+    void Init(int gameW = 1280, int gameH = 720);
+    void Shutdown();
+    void Begin();   // draw into an internal RenderTexture at game resolution
+    void End();     // composite it centred on the real screen, letterboxed with black bars
+    void BeginCamera(const ::Camera2D& cam);   void EndCamera();
+    void SetClearColor(Color4);
+
+    Vec2  GetViewportOffset() const;   // letterbox offset in screen pixels
+    float GetScale() const;            // screen pixels per game pixel
+    int   GetGameWidth() const;  int GetGameHeight() const;
+
+    void DrawSprite(Texture2D, Vec2 pos, Color4 tint = {255,255,255,255});
+    void DrawTexture(Texture2D, Rect dest, Color4 tint = ...);
+    void DrawTextureNPatch(Texture2D, NPatchInfo, Rect dest, Vec2 origin = {}, float rot = 0, Color4 = ...);
+    void DrawSpriteEx(Texture2D, Rect src, Vec2 pos, Vec2 origin, float rotation, float scale, Color4 = ...);
+    void DrawText(Font, const std::string&, Vec2 pos, float size, float spacing, Color4);
+    void DrawTextSimple(const std::string&, Vec2 pos, int size, Color4);
+    void DrawRect(Rect, Color4);          void DrawRectLines(Rect, float thick, Color4);
+    void DrawCircle(Vec2, float r, Color4); void DrawCircleLines(Vec2, float r, float thick, Color4);
+    void DrawLine(Vec2 a, Vec2 b, float thick, Color4);
+};
+```
+
+### Coordinate spaces — read this before touching input or UI
+There are three, and mixing them is the single most common source of bugs here (most of phase 9E was
+fixing exactly this):
+
+```
+world space   entity positions, camera target. Converted by Camera2D::ScreenToWorld / WorldToScreen.
+game space    fixed 1280×720 virtual resolution. All UI layout, widget hit-tests and HUD live here.
+screen space  real window/device pixels. What raylib's mouse and touch APIs report.
+
+screen = game * Renderer2D::GetScale() + Renderer2D::GetViewportOffset()
+game   = (screen - offset) / scale
+```
+`UIContext` pre-converts input for widgets: `mouseGame` and `touchPoints` are already in **game space**.
+`BeginScissorMode` and anything else talking to raylib directly needs **screen space**.
+
+### `Camera2D`
+```cpp
+void Init(Vec2 target, Vec2 offset, float zoom = 1.f);
+void Follow(Vec2 worldPos, float lerpSpeed, float dt);
+void Shake(float intensity, float duration);      void Update(float dt);
+void SetZoom/SetRotation/SetOffset/SetTarget;     float GetZoom() const; Vec2 GetTarget() const;
+Vec2 ScreenToWorld(Vec2) const;  Vec2 WorldToScreen(Vec2) const;
+const ::Camera2D& GetRaylibCamera() const;        // (raylib type)
+```
+
+### `DebugDraw2D` (compiled out in release)
+`DrawGrid`, `DrawRect`, `DrawCircle`, `DrawLine`, `DrawFPS`, `DrawColliders(Renderer2D&, Registry&)`,
+plus the asset-status and frame-profile overlays. `RenderLayer` enum: `Background, Midground, Foreground,
+Entities, UI`. `SpriteBatch` has `Begin/Submit/Flush`.
+
+---
+
+## input/
+
+```cpp
+class InputManager {
+    void Init(const KeybindDB*);      // builds named actions from keybinds.json
+    void Update();                    // polls keyboard/gamepad/touch, updates joystick + tap zones
+    void RenderOverlays(Renderer2D&); // draws the virtual joystick (Android)
+    const InputAction* GetAction(const std::string& name) const;   // nullptr if unknown
+    const Mouse& GetMouse() const;  const Gamepad& GetGamepad() const;
+    const VirtualJoystick& GetJoystick() const;
+};
+
+struct InputAction {
+    std::string name;  KeyboardKey key;  GamepadBind gamepad;  TouchBind touch;
+    bool IsDown() const;      // keyboard OR gamepad OR touch
+    bool IsPressed() const;   // just-pressed on any source
+};
+
+struct TouchBind {
+    enum class Type { None, JoystickXPos, JoystickXNeg, JoystickYPos, JoystickYNeg, TapZone };
+    Type type; Rect tapZone; float threshold = 0.3f; bool active, wasActive;
+};
+
+class VirtualJoystick {         // floating, left half of the screen only
+    float outerRadius = 80.f, innerRadius = 30.f, deadzone = 0.15f;   // game pixels
+    void Update();  void Render(Renderer2D&);
+    Vec2 GetAxis() const;  bool IsActive() const;
+};
+```
+`Keyboard`, `Mouse`, `Gamepad`, `Touch` are stateless static wrappers over raylib. A keybind entry looks
+like `{"action":"move_up","keyboard":"W","gamepad":"LEFT_STICK_UP","touch":"joystick_y_negative"}`; the
+three strings are parsed by `ParseKeyboardKey` / `ParseGamepadBind` / `ParseTouchBind`.
+
+---
+
+## audio/
+
+```cpp
+class AudioManager {
+    void Init(const SettingsDB*);  void Shutdown();  void Update();   // Update() drives MusicPlayer
+    void  SetBusVolume(const std::string& bus, float);   float GetBusVolume(const std::string&) const;
+    void  MuteBus(const std::string&);  void UnmuteBus(const std::string&);
+    void PlaySound(Sound&, const std::string& bus = "sfx");        // (raylib Sound)
+    void StopSound(Sound&);
+    void PlayMusic(Music&, bool loop = true, const std::string& bus = "music");
+    void StopMusic();  void PauseMusic();  void ResumeMusic();  bool IsMusicPlaying() const;
+};
+```
+Buses: `master`, `sfx`, `music`; effective volume = bus × master. `MusicPlayer` additionally supports
+`CrossfadeTo(id, duration)`.
+
+---
+
+## scene/
+
+```cpp
+class Scene {
+    virtual void OnEnter() = 0;   virtual void OnExit() = 0;
+    virtual void OnPause() {}     virtual void OnResume() {}
+    virtual void Update(float dt) = 0;   virtual void Render() = 0;
+    virtual bool HandleBack() { return false; }        // Android back button
+    virtual Registry* GetRegistry() { return &m_Registry; }   // used by debug overlays
+protected: Registry m_Registry;
+};
+
+class SceneManager {
+    void Init(); void Shutdown(); void Update(float dt); void Render();
+    void Switch(std::unique_ptr<Scene>, std::unique_ptr<SceneTransition> = nullptr);
+    void Push  (std::unique_ptr<Scene>, std::unique_ptr<SceneTransition> = nullptr);
+    void Pop   (std::unique_ptr<SceneTransition> = nullptr);
+    Scene* Top() const;  bool Empty() const;  std::size_t Size() const;
+    void PauseTop();  void ResumeTop();  bool HandleBack();
+};
+```
+Internally a stack plus a `PendingOp {None, Switch, Push, Pop}` state machine: the transition plays, the
+pending op is applied at the midpoint, then the transition plays in. Transitions available:
+`FadeTransition`, `SlideTransition`, `ZoomTransition`.
+
+---
+
+## ui/
+
+Retained-mode tree, all in **game space**.
+
+```
+UISystem        engine service: owns UITheme, builds a UIContext each frame
+  └ UICanvas    root node, full screen minus Window safe-area insets, triggers the layout pass
+      └ UINode  shared_ptr children / weak_ptr parent; AddChild, RemoveChild, RemoveSelf,
+                TraverseDFS/BFS/PostOrder, FindByName; virtual Layout/Update/Render
+```
+```cpp
+struct UIContext {
+    Renderer2D* renderer;  InputManager* input;  ResourceManager* resources;
+    AudioManager* audio;   const UITheme* theme;
+    Vec2              mouseGame;     // single mouse, game space
+    std::vector<Vec2> touchPoints;   // every finger, game space
+};
+UIContext UISystem::MakeContext(Renderer2D*, InputManager*) const;
+```
+Widgets: `UIPanel` (container, flex, bg color/texture), `UILabel`, `UIButton`, `UIImage`, `UISlider`,
+`UITextInput`, `UIScrollView`. A widget references assets by **ID string** (`textureNormal`,
+`soundHover`, …) and resolves them through `ctx.resources` — widgets never see a path.
+Layout: `LayoutEngine::Solve(node, parentRect)` with a 9-point `Anchor` + margins, and
+`FlexLayout` (Row/Col, justify, align, gap). Styling: `UITheme` from `ThemeDB`, per-widget overrides via
+`UIStyleSheet`. Animation: `UIAnimator` (fluent `TweenPositionY/TweenOpacity/TweenScale`, `SetEase`,
+`SetDelay`, `OnComplete`) and `UITransition` (fade/slide/scale).
+
+Android multi-touch rules baked into the widgets: a button click is an **active→inactive transition**
+over `touchPoints`; the slider tracks the first finger that started on it; `UITextInput` focuses on a
+touch-count transition; `UIScrollView` converts its scissor rect to screen space.
+
+---
+
+## tilemap/
+
+```cpp
+using TileID = uint16_t;        // 0 = empty, else a frame index in a 4×4 autotile sheet
+using TerrainType = uint8_t;    // 0 = void, 1+ = registered terrain
+struct TerrainInfo { bool passable; int priority; Texture2D tileset; int tilesetCols = 4; };
+using TerrainRegistry = std::unordered_map<TerrainType, TerrainInfo>;
+
+constexpr int CHUNK_SIZE = 32;
+struct DataChunk   { TerrainType terrain[32][32]; bool dirty; };   // authoring data
+struct VisualChunk { TileID tiles[32][32];        bool dirty; };   // baked autotile output
+
+struct TileLayer {
+    std::string name;  int zOrder;  bool walkable;  bool autotiled;
+    std::map<ivec2, DataChunk> dataChunks;
+    std::unordered_map<TerrainType, std::map<ivec2, VisualChunk>> terrainVisuals;  // autotiled layers
+    Texture2D tileset;  int tilesetCols = 4;
+    std::map<ivec2, VisualChunk> visualChunks;                                     // plain layers
+};
+// free functions: GetTerrain/SetTerrain/GetTile/SetTile(layer, x, y[, value])
+
+struct TileMap {
+    std::vector<TileLayer> layers;  int tileSize = 32;  TerrainRegistry terrainRegistry;
+    Vec2  TileToWorld(int, int) const;   ivec2 WorldToTile(Vec2) const;
+    bool  IsWalkable(int, int) const;    std::vector<ivec2> GetWalkableNeighbors(int, int) const;
+};
+
+DualGridAutotiler::Bake(layer, registry, Rect area);   // priority-based, 16-variant corner bitmask
+TilemapRenderSystem::RenderLayers(map, camera, renderer, gameW, gameH, zMin, zMax);  // frustum culled
+```
+**Dual-grid autotiling:** the visual grid is offset half a tile from the data grid, so each visual tile
+looks at its four surrounding data cells and picks one of 16 variants (bits: TL=1, TR=2, BL=4, BR=8) from
+a 4×4, 128×128 sheet. Higher-`priority` terrain renders over lower. Sheets are baked procedurally by the
+game's `TextureBaker::BakeAutotileSheet` (value noise + jagged edges) into `game/assets/placeholder/`.
+
+**Z-order convention:** `0–49` ground · `50` ECS entities · `51–99` overhead (roofs, canopies) ·
+`100+` UI. `GameplayScene` implements this as two fixed passes around the entity render.
+
+---
+
+## utils/
+
+| Thing | API |
+|---|---|
+| `Logger` | `Init/Shutdown/Info/Warn/Error/Debug` + `LOG_INFO/WARN/ERROR/DEBUG` macros; `LOG_DEBUG` compiles to nothing without `ENGINE_DEBUG` |
+| `EventBus` | `Publish<T>(T)`, `Subscribe<T>(fn)` — `std::any` based, low frequency only |
+| `Events.hpp` | `CollisionEvent{a,b,point,normal}`, `EntityDiedEvent{entity}`, `HealthChangedEvent{entity,current,max}` |
+| `Math2D` | `Vec2` (+ - * / += Length Normalize Dot), `Rect`, `Color4`; `Lerp LerpV Clamp Distance Random RandomInt DegreesToRad RadToDegrees PointInRect Rotate` |
+| `Serializer` | `LoadFile` (via `FileSystem::ReadFile`), `SaveFile`, `GetString/GetInt/GetFloat/GetBool` with dotted keys and defaults; `using Json = nlohmann::json` |
+| `UUID` | `UUID::Generate()` → string |
+| `FrameProfiler` | `Begin(name)/End(name)/Reset()/Samples()`; a no-op shell in release |

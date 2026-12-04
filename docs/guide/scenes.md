@@ -92,7 +92,7 @@ sm->Switch(std::make_unique<MyScene>(), std::make_unique<SlideTransition>(SlideD
 sm->Switch(std::make_unique<MyScene>(), std::make_unique<ZoomTransition>());
 
 // Push overlay (current scene stays alive underneath)
-sm->Push(std::make_unique<PauseScene>());
+sm->Push(std::make_unique<MyOverlayScene>());   // e.g. a pause menu — none is implemented yet
 
 // Remove overlay, resume scene underneath
 sm->Pop();

@@ -24,6 +24,14 @@ public:
     bool        Empty() const;
     std::size_t Size()  const;
 
+    // Android lifecycle: pause/resume the active scene without a stack change.
+    void PauseTop();
+    void ResumeTop();
+
+    // Android back button: forwards to the active scene's HandleBack().
+    // Returns true if the scene handled it (caller should NOT quit).
+    bool HandleBack();
+
 private:
     enum class PendingOp { None, Switch, Push, Pop };
 

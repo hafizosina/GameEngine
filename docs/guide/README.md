@@ -1,11 +1,12 @@
 # Zhenzhu Engine — Developer Guide Index
 
-> **Last synced**: commit `e05057d`  
-> Re-sync: `git log e05057d..HEAD --oneline`
-
-**Engine**: Phase 8 complete · **Language**: C++20 · **Build**: SCons · **Namespace**: `Zhenzhu`
+**Language**: C++20 · **Build**: SCons · **Namespace**: `Zhenzhu` · **Platforms**: Linux, Android
 
 Everything in `game/src/` is yours. The engine layer in `engine/` is read-only.
+
+These guides describe the engine **as it exists**. For project status see
+[../handoff/05-current-state.md](../handoff/05-current-state.md); for features that are designed but not
+built, see [../design/](../design/); for the hard rules see [../rules.md](../rules.md).
 
 ---
 
@@ -27,6 +28,7 @@ Everything in `game/src/` is yours. The engine layer in `engine/` is read-only.
 | [debug.md](debug.md) | F1-F5 overlays, FrameProfiler, DebugDraw2D |
 | [tilemap.md](tilemap.md) | Tilemap layers, terrain registration, autotiling, rendering, tile promotion (hybrid ECS) |
 | [utils.md](utils.md) | Math2D (Vec2, Rect, all functions), UUID generation, Serializer (JSON read/write) |
+| [android.md](android.md) | Android build, touch input, virtual joystick, platform-safe file access |
 
 ---
 

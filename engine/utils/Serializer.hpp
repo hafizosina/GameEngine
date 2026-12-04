@@ -6,6 +6,7 @@
 #include <array>
 #include <nlohmann/json.hpp>
 #include "Logger.hpp"
+#include "platform/FileSystem.hpp"
 
 namespace Zhenzhu {
 
@@ -16,19 +17,17 @@ public:
 
     // ── File I/O ────────────────────────────────────
     static Json LoadFile(const std::string& path) {
-        std::ifstream file(path);
-        if (!file.is_open()) {
+        std::string content = FileSystem::ReadFile(path);
+        if (content.empty()) {
             LOG_ERROR("Serializer: file not found: " + path);
-            return Json{};          // empty json, no crash
+            return Json{};
         }
         try {
-            Json j;
-            file >> j;
+            Json j = Json::parse(content);
             LOG_DEBUG("Serializer: loaded " + path);
             return j;
         } catch (const Json::parse_error& e) {
-            LOG_ERROR("Serializer: parse error in "
-                + path + " → " + e.what());
+            LOG_ERROR("Serializer: parse error in " + path + " → " + e.what());
             return Json{};
         }
     }

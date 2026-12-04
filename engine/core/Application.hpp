@@ -57,9 +57,10 @@ private:
     UISystem      m_UI;
 
     // Phase 7 — debug overlays (stripped in release)
-    bool          m_ShowColliders = false;
-    bool          m_ShowAssets    = false;
-    bool          m_ShowProfiler  = false;
+    bool          m_ShowColliders      = false;
+    bool          m_ShowAssets         = false;
+    bool          m_ShowProfiler       = false;
+    bool          m_ThreeFingerWasDown = false; // Android: 3-finger tap cycles overlays
     FrameProfiler m_Profiler;
 
     static inline bool s_Running = false;

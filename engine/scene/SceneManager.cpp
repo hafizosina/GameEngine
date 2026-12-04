@@ -78,6 +78,19 @@ Scene* SceneManager::Top() const {
 bool        SceneManager::Empty() const { return m_Stack.empty(); }
 std::size_t SceneManager::Size()  const { return m_Stack.size(); }
 
+void SceneManager::PauseTop() {
+    if (!m_Stack.empty()) m_Stack.back()->OnPause();
+}
+
+void SceneManager::ResumeTop() {
+    if (!m_Stack.empty()) m_Stack.back()->OnResume();
+}
+
+bool SceneManager::HandleBack() {
+    if (m_Stack.empty()) return false;
+    return m_Stack.back()->HandleBack();
+}
+
 // ── Private ───────────────────────────────────────────────────────────────────
 
 void SceneManager::BeginTransition(std::unique_ptr<SceneTransition> t,

@@ -26,8 +26,11 @@ set(ENTT_INCLUDE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/vendor/entt/src")
 set(SPDLOG_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/spdlog/include")
 
 # ── Engine Library ───────────────────────────────
-file(GLOB_RECURSE ENGINE_SOURCES 
+# CONFIGURE_DEPENDS: CMake re-runs the glob on every build, so a newly added
+# .cpp is picked up without manually re-configuring the project.
+file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/core/*.cpp"
+    "engine/platform/*.cpp"
     "engine/utils/*.cpp"
     "engine/async/*.cpp"
     "engine/resources/*.cpp"
@@ -60,8 +63,7 @@ target_include_directories(zhenzhu-engine PUBLIC
 
 # ── Game Executable ──────────────────────────────
 # GLOB mirrors SConstruct's Glob() — both auto-discover all game .cpp files.
-# After adding a new .cpp, re-run cmake (touch CMakeLists.txt or re-configure).
-file(GLOB_RECURSE GAME_SOURCES "game/src/*.cpp")
+file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "game/src/*.cpp")
 
 add_executable(MyGame ${GAME_SOURCES})
 
