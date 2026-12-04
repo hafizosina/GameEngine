@@ -29,12 +29,12 @@ fi
 
 echo "Fetching box2d..."
 if [ ! -d "box2d" ]; then
-    git clone --depth 1 --branch v2.4.1 https://github.com/erincatto/box2d.git box2d
-    cd box2d
-    mkdir -p build && cd build
-    cmake -DBOX2D_BUILD_UNIT_TESTS=OFF -DBOX2D_BUILD_TESTBED=OFF ..
-    make -j$(nproc)
-    cd ../../../
+    # Box2D v3 is compiled from source by SCons (and CMakeLists.txt) — no build step here.
+    # Keep only what the build needs: include/, src/, LICENSE, README.md.
+    git clone --depth 1 --branch v3.2.0 https://github.com/erincatto/box2d.git box2d
+    find box2d -mindepth 1 -maxdepth 1 \
+        ! -name include ! -name src ! -name LICENSE ! -name README.md \
+        -exec rm -rf {} +
 fi
 
 echo "Vendor setup complete!"

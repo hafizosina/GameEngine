@@ -71,7 +71,7 @@ Start at **[docs/README.md](docs/README.md)** — it explains the four documenta
 |---|---|---|
 | [raylib](https://www.raylib.com) | 5.0 | window, rendering, input, audio, Android backend |
 | [EnTT](https://github.com/skypjack/entt) | 3.13.0 | entity component system |
-| [Box2D](https://box2d.org) | 2.4.1 | 2D physics |
+| [Box2D](https://box2d.org) | 3.2.0 | 2D physics (compiled from source by SCons) |
 | [spdlog](https://github.com/gabime/spdlog) | 1.13.0 | logging |
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.11.3 | JSON parsing |
 

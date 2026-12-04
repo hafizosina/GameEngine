@@ -1,7 +1,7 @@
 # Zhenzhu Engine — Claude Code Context
 
 2D game engine (2D only, forever) + demo game. C++20, namespace `Zhenzhu`, built with **SCons**.
-raylib 5.0 · EnTT 3.13 · Box2D 2.4.1 · spdlog 1.13 · nlohmann_json 3.11.3, all vendored in `vendor/`.
+raylib 5.0 · EnTT 3.13 · Box2D 3.2.0 · spdlog 1.13 · nlohmann_json 3.11.3, all vendored in `vendor/`.
 
 **Before implementing anything, read the relevant guide in `docs/`.** This file is the short version:
 rules and orientation. It deliberately does not track per-phase file lists — those went stale. For what
@@ -127,9 +127,8 @@ call raylib GPU or audio functions off the main thread.
   one, `Camera2D::GetRaylibCamera()`). De-facto boundary: raylib types are the renderer layer's currency.
 - `GameplayScene::Render` calls `BeginMode2D`/`EndMode2D` directly instead of `Renderer2D::BeginCamera`.
 - Input action names are magic strings, and `GetAction()` can return `nullptr` unchecked.
-- `engine/ecs/systems/PhysicsSystem2D.hpp` and `engine/physics/Collider2D.hpp` are dead stubs that shadow
-  the real files.
-- Box2D exists but the demo resolves movement with `SolidCollisionSystem` instead.
+- Box2D 3.2.0 is vendored and compiled, but not wrapped yet (the 2.4 wrapper was deleted); the demo
+  resolves movement with `SolidCollisionSystem`.
 
 Full list with locations: `docs/handoff/02-rules.md` § Known deviations.
 

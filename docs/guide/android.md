@@ -29,7 +29,8 @@ step, unlike the Linux build.
 | NDK | `~/Android/Sdk/ndk/30.0.14904198`; `SConstruct` auto-detects the newest NDK under the SDK if `ANDROID_NDK_HOME` is unset, and fails with an explicit error if the toolchain is missing |
 | `android/local.properties` | present, pointing at SDK + NDK 30 |
 | Gradle | wrapper pinned to **8.14** (already on this machine), AGP **8.2.2**, `compileSdk`/`targetSdk` **36**, `minSdk` 26 |
-| raylib + box2d for arm64-v8a | built: `vendor/{raylib,box2d}/android/arm64-v8a/lib*.a` |
+| raylib for arm64-v8a | built: `vendor/raylib/android/arm64-v8a/libraylib.a` |
+| Box2D | nothing to prebuild: SCons compiles `vendor/box2d/src/*.c` into `build/android/libbox2d.a` |
 
 If `local.properties` is missing, copy `android/local.properties.template` and fill in `sdk.dir` and
 `ndk.dir`.
@@ -39,7 +40,7 @@ If `local.properties` is missing, copy `android/local.properties.template` and f
 ```bash
 export ANDROID_NDK_HOME=~/Android/Sdk/ndk/30.0.14904198
 
-# one-time — cross-compile the vendor libraries (already done on this machine)
+# one-time — cross-compile raylib (already done on this machine; Box2D is built by SCons)
 bash scripts/build-deps-android.sh
 
 # native library per app → android/jni/<app>/arm64-v8a/libgame.so

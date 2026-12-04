@@ -1,14 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
-project(ZhenzhuEngine VERSION 0.1.0 LANGUAGES CXX)
+project(ZhenzhuEngine VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ── Compiler Flags ───────────────────────────────
 if(MSVC)
-    add_compile_options(/W4)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W4>)
 else()
-    add_compile_options(-Wall -Wextra -Wpedantic)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall> $<$<COMPILE_LANGUAGE:CXX>:-Wextra>
+                        $<$<COMPILE_LANGUAGE:CXX>:-Wpedantic>)
 endif()
 
 add_definitions(-DENGINE_DEBUG)
@@ -18,12 +19,22 @@ add_definitions(-DENGINE_DEBUG)
 set(RAYLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/raylib/src")
 set(RAYLIB_LIB_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/vendor/raylib/src")
 
-set(BOX2D_INCLUDE_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/vendor/box2d/include")
-set(BOX2D_LIB_DIR      "${CMAKE_CURRENT_SOURCE_DIR}/vendor/box2d/build/bin")
-
 set(JSON_INCLUDE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/vendor/nlohmann_json/single_include")
 set(ENTT_INCLUDE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/vendor/entt/src")
 set(SPDLOG_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/spdlog/include")
+
+# ── Box2D v3 (C), compiled from source — mirrors the b2env block in SConstruct ──
+# C17, always -O2 (even in Debug), no -mavx2 (SSE2/NEON automatic; Box2D 3.2 picks its
+# AVX2 path at runtime only on CPUs that have it).
+file(GLOB BOX2D_SOURCES CONFIGURE_DEPENDS "vendor/box2d/src/*.c")
+add_library(box2d STATIC ${BOX2D_SOURCES})
+set_target_properties(box2d PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_include_directories(box2d
+    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/vendor/box2d/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/box2d/src")
+if(NOT MSVC)
+    target_compile_options(box2d PRIVATE -O2 -ffp-contract=off -Wall -Wextra -Wno-unused-value)
+endif()
 
 # ── Engine Library ───────────────────────────────
 # CONFIGURE_DEPENDS: CMake re-runs the glob on every build, so a newly added
@@ -37,7 +48,6 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/assets/*.cpp"
     "engine/renderer/*.cpp"
     "engine/input/*.cpp"
-    "engine/physics/*.cpp"
     "engine/audio/*.cpp"
     "engine/scene/*.cpp"
     "engine/scene/transitions/*.cpp"
@@ -60,8 +70,8 @@ target_include_directories(zhenzhu-engine PUBLIC
     "${ENTT_INCLUDE_DIR}"
     "${SPDLOG_INCLUDE_DIR}"
     "${RAYLIB_INCLUDE_DIR}"
-    "${BOX2D_INCLUDE_DIR}"
 )
+target_link_libraries(zhenzhu-engine PUBLIC box2d)
 
 # ── Game Executable ──────────────────────────────
 # GLOB mirrors SConstruct's Glob() — both auto-discover all game .cpp files.
@@ -72,13 +82,11 @@ add_executable(MyGame ${GAME_SOURCES})
 target_link_libraries(MyGame 
     PRIVATE zhenzhu-engine
     PRIVATE raylib
-    PRIVATE box2d
     PRIVATE GL m pthread dl rt X11
 )
 
 target_link_directories(MyGame PRIVATE
     "${RAYLIB_LIB_DIR}"
-    "${BOX2D_LIB_DIR}"
 )
 
 set_target_properties(MyGame PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -92,11 +100,9 @@ target_include_directories(UILab PRIVATE "apps/uilab/src")
 target_link_libraries(UILab
     PRIVATE zhenzhu-engine
     PRIVATE raylib
-    PRIVATE box2d
     PRIVATE GL m pthread dl rt X11
 )
 target_link_directories(UILab PRIVATE
     "${RAYLIB_LIB_DIR}"
-    "${BOX2D_LIB_DIR}"
 )
 set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
