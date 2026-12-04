@@ -1,6 +1,6 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: not implemented.** Design note, written 2026-12-04, revised the same day: characters use
+> **Status: not implemented.** Design note, written 2026-12-04, revised the same day (scope narrowed — see "Order and size"): characters use
 > **2D skeletal animation with stretching and scaling**. Sprite-sheet clips stay, but only for effects
 > and small props. Tracked in docket (project GameEngine, item "2D animation system").
 
@@ -184,8 +184,13 @@ landing, from JSON, on Linux and the phone.
 | 6 Tween core, sprite clips, effects | — (parallel) | 2–3 days |
 | 7 Authoring, hot reload, placeholder rig, budget | 1 | depends on the authoring choice |
 
-Recommended path: **1 → 4 → 3 → 2 → 5**, with 6 in between when a break is useful. Stage 4 straight
-after 1 because stretch and squash are the point of the system and need only rigid parts to show.
+**Re-scoped 2026-12-04** (architecture direction note): a runtime with no way to make rigs and clips
+produces nothing, so **authoring comes first** — a **DragonBones JSON importer** (free editor, open
+format). Then build only what the playable slice (top-down arena) needs:
+
+**importer → 1 → 4 → 6**, then stage 5's events / skins / sockets as combat needs them.
+Rigid parts suit the flat-vector, thick-outline art style. Stages **2 (mixing), 3 (meshes / skinning)
+and 7 (tooling)** wait until a character really needs a bending limb or blended animations.
 
 ---
 

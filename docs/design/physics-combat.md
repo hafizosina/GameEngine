@@ -57,6 +57,10 @@ Application::Run, every frame
 
 ## 3. The wrapper — `engine/physics/`
 
+The physics world lives in the scene's **`World`** (review A5, done first): `World` owns the registry,
+the `PhysicsWorld2D`, pools and a phased system schedule (fixed: control → physics → contacts →
+combat; variable: animation → camera → effects). Scenes own a `World` instead of being one.
+
 Units: Box2D works in metres; the engine works in pixels. `PhysicsWorld2D::PixelsPerMetre = 64`
 (one tile = one metre), converted only inside the wrapper.
 
@@ -135,25 +139,37 @@ Buffers are cleared at the start of each fixed step. The `EventBus` publish in t
 - Rebuilt per chunk when a tile changes (destructible terrain in `world-simulation.md` later).
 - `WallEntity` becomes a static body; `SolidObject` tag removed.
 
-## 6. Combat layer
+## 6. Combat — engine mechanisms, game rules
 
-Generic pieces in the engine, numbers and teams in the game:
+Revised 2026-12-04 (architecture direction note): combat *rules* are game code (rule 8 — the engine
+stays generic). The engine only provides mechanisms; the rules live in `game/src/combat/`.
+
+**Engine (`engine/physics/`, generic):**
+
+| Mechanism | What it gives |
+|---|---|
+| Sensor events → `SensorOverlap` | entered / inside lists per sensor, continuous for fast shapes (v3.2) |
+| Queries | `RayCast`, `OverlapCircle`, `OverlapBox`, `CircleCast` with fixed-capacity results |
+| `Physics::ApplyImpulse / SetVelocity / Teleport / SetEnabled` | the only way game code moves a body |
+| Per-body time scale | `TimeScale { float scale; }` read by the control + physics sync step; hit-stop = set 0 for N ms |
+| `HitOnce` helper | fixed-capacity "already hit" set, cleared on demand — reusable for any one-hit-per-activation rule |
+
+**Game (`game/src/combat/`, rules and numbers from `game_config.json`):**
 
 | Component / system | What it does |
 |---|---|
-| `Hurtbox` | sensor shape(s) on a body; `layer` = the team that can be hit |
-| `Hitbox` | sensor shape on the attacker: damage, knock-back, hit-stop; **active window** (on / off); `hitOnce` list so one swing hits each target once |
-| `HitboxSystem` (fixed) | `SensorOverlap.entered` ∩ active hitbox → a `Hit` record on the target (fixed buffer) |
-| `CombatSystem` (game, fixed) | applies `Hit`: damage via `Health`, **knock-back impulse** (`dir × force / mass`), **i-frames**, **stun** (control suspended for N ms), triggers `hurt` in the animation controller |
-| `HitStop` | freezes both participants' physics + animation for 40–80 ms on a heavy hit (game feel) |
-| `Projectile` | `bullet` body or sensor, layer = team attack, lifetime via `TimerComponent`, destroyed / pierces on hit |
-| Queries | melee arc = `OverlapCircle` + angle test; dash = `CircleCast`; ranged AI = `RayCast` line of sight |
+| `Hurtbox` | sensor shape(s) on a body; team via collision layer |
+| `Hitbox` | attacker's sensor: damage, knock-back, hit-stop; **active window**; uses `HitOnce` |
+| `HitboxSystem` (fixed) | `SensorOverlap.entered` ∩ active hitbox → `Hit` record on the target (fixed buffer) |
+| `CombatSystem` (fixed) | applies `Hit`: damage via `Health`, **knock-back impulse** (`dir × force`, mass does the rest), **i-frames**, **stun**, hit-stop via `TimeScale`, `hurt` trigger to animation |
+| `Projectile` | `bullet` body or sensor, layer = team attack, lifetime via `TimerComponent` |
+| Melee arc / dash / line of sight | built from the engine queries |
 
 **Animation hook** (animation design, stage 5): frame events `hitbox_on:slash` / `hitbox_off:slash`
 toggle the hitbox; with skeletal rigs the hitbox **follows a bone** (sword tip), updated each fixed
 step from the bone's world transform.
 
-**Character control** (top-down): `CharacterControl { desiredDir, maxSpeed, accel, decel }` →
+**Character control** (top-down, game code in `game/src/combat/` or `game/src/movement/`): `CharacterControl { desiredDir, maxSpeed, accel, decel }` →
 `ControlSystem` steers velocity toward `desiredDir × maxSpeed` with accel / decel (config values);
 skipped while `Stunned`. Player input and AI both just write `desiredDir`.
 
@@ -194,7 +210,7 @@ These also cover review item "Headless tests" for the systems that remain.
 | 3 Wrapper: world per scene, components, lifetime signals, sync, layers from JSON, debug draw | 1½ days | F1 shows Box2D shapes |
 | 4 Contacts / sensor events → polled components; queries | 1 day | headless tests for events and filters pass |
 | 5 Port the demo (player, slime, pellets, walls, tilemap); delete the custom collision systems | 1 day | demo plays as before, no tunnelling |
-| 6 Combat layer: hitbox / hurtbox, knock-back, i-frames, stun, hit-stop, control system | 1½–2 days | shotgun knocks slimes back by mass; slimes knock the player back |
+| 6 Combat: engine mechanisms (time scale, hit-once, queries) + game rules in `game/src/combat/` (hitbox / hurtbox, knock-back, i-frames, stun, hit-stop, control) | 1½–2 days | shotgun knocks slimes back by mass; slimes knock the player back |
 | 7 Docs: CLAUDE.md boot / frame order, `guide/physics.md`, `03-engine-reference.md`, deviations | ¼ day | docs match the code |
 | 8 EngineTests target with the tests above (built alongside 3–6) | — | all pass in CI-style run |
 
