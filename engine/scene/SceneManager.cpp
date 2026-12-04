@@ -8,11 +8,15 @@ void SceneManager::Init() {
 }
 
 void SceneManager::Shutdown() {
+    // Operations still queued are dropped: their scenes never entered, so they get no OnExit.
+    m_Transition.reset();
+    m_FrontWaiting    = false;
+    m_MidpointReached = false;
     while (!m_Stack.empty()) {
         m_Stack.back()->OnExit();
         m_Stack.pop_back();
     }
-    m_Transition.reset();
+    m_Queue.clear();   // after the OnExit calls: they may have queued more
     LOG_INFO("SceneManager shutdown");
 }
 
@@ -22,14 +26,14 @@ void SceneManager::FixedUpdate(float step) {
 }
 
 void SceneManager::Update(float dt) {
-    if (m_Transition) {
+    // The midpoint callback only sets a flag; nothing touches the stack until ProcessQueue.
+    if (m_Transition)
         m_Transition->Update(dt);
-        if (m_Transition->IsDone())
-            m_Transition.reset();
-    }
 
     if (!m_Stack.empty())
         m_Stack.back()->Update(dt);
+
+    ProcessQueue();
 }
 
 void SceneManager::Render() {
@@ -48,40 +52,20 @@ void SceneManager::RenderTransition() {
         m_Transition->Render();
 }
 
-// ── Public scene operations ───────────────────────────────────────────────────
+// ── Public scene operations (all deferred to the end of Update) ──────────────
 
 void SceneManager::Switch(std::unique_ptr<Scene> next,
                           std::unique_ptr<SceneTransition> t) {
-    m_Pending   = PendingOp::Switch;
-    m_NextScene = std::move(next);
-
-    if (t) {
-        BeginTransition(std::move(t), [this] { ApplyPending(); });
-    } else {
-        ApplyPending();
-    }
+    m_Queue.push_back(PendingOp{ Op::Switch, std::move(next), std::move(t) });
 }
 
 void SceneManager::Push(std::unique_ptr<Scene> scene,
                         std::unique_ptr<SceneTransition> t) {
-    m_Pending   = PendingOp::Push;
-    m_NextScene = std::move(scene);
-
-    if (t) {
-        BeginTransition(std::move(t), [this] { ApplyPending(); });
-    } else {
-        ApplyPending();
-    }
+    m_Queue.push_back(PendingOp{ Op::Push, std::move(scene), std::move(t) });
 }
 
 void SceneManager::Pop(std::unique_ptr<SceneTransition> t) {
-    m_Pending = PendingOp::Pop;
-
-    if (t) {
-        BeginTransition(std::move(t), [this] { ApplyPending(); });
-    } else {
-        ApplyPending();
-    }
+    m_Queue.push_back(PendingOp{ Op::Pop, nullptr, std::move(t) });
 }
 
 Scene* SceneManager::Top() const {
@@ -106,49 +90,74 @@ bool SceneManager::HandleBack() {
 
 // ── Private ───────────────────────────────────────────────────────────────────
 
-void SceneManager::BeginTransition(std::unique_ptr<SceneTransition> t,
-                                   std::function<void()> onMidpoint) {
-    t->SetOnComplete(std::move(onMidpoint));
-    m_Transition = std::move(t);
+void SceneManager::ProcessQueue() {
+    // Apply() runs OnEnter/OnExit/OnPause/OnResume, which may queue more operations; the loop
+    // picks them up in order. Each op is moved out of the queue before it is applied.
+    for (;;) {
+        if (m_FrontWaiting) {
+            if (!m_MidpointReached) return;            // screen not covered yet
+            PendingOp op = std::move(m_Queue.front());
+            m_Queue.pop_front();
+            m_FrontWaiting    = false;
+            m_MidpointReached = false;
+            Apply(op);
+            continue;
+        }
+
+        if (m_Transition && m_Transition->IsDone())
+            m_Transition.reset();
+
+        if (m_Queue.empty()) return;
+
+        if (!m_Queue.front().transition) {
+            PendingOp op = std::move(m_Queue.front());
+            m_Queue.pop_front();
+            Apply(op);
+            continue;
+        }
+
+        // The front op has a transition. One still running (its own op already applied) is left
+        // to finish; it is never replaced mid-animation.
+        if (m_Transition) return;
+
+        m_Transition = std::move(m_Queue.front().transition);
+        m_Transition->SetOnComplete([this] { m_MidpointReached = true; });
+        m_FrontWaiting    = true;
+        m_MidpointReached = false;
+        return;                                        // first half runs from the next Update
+    }
 }
 
-void SceneManager::ApplyPending() {
-    switch (m_Pending) {
-        case PendingOp::Switch:
-            if (!m_Stack.empty()) {
-                m_Stack.back()->OnExit();
-                m_Stack.clear();
-            }
-            if (m_NextScene) {
-                m_Stack.push_back(std::move(m_NextScene));
+void SceneManager::Apply(PendingOp& op) {
+    switch (op.op) {
+        case Op::Switch:
+            // Every stacked scene exits, top first, before any of them is destroyed.
+            for (auto it = m_Stack.rbegin(); it != m_Stack.rend(); ++it)
+                (*it)->OnExit();
+            while (!m_Stack.empty())
+                m_Stack.pop_back();
+            if (op.scene) {
+                m_Stack.push_back(std::move(op.scene));
                 m_Stack.back()->OnEnter();
             }
             break;
 
-        case PendingOp::Push:
+        case Op::Push:
+            if (!op.scene) break;
             if (!m_Stack.empty())
                 m_Stack.back()->OnPause();
-            if (m_NextScene) {
-                m_Stack.push_back(std::move(m_NextScene));
-                m_Stack.back()->OnEnter();
-            }
+            m_Stack.push_back(std::move(op.scene));
+            m_Stack.back()->OnEnter();
             break;
 
-        case PendingOp::Pop:
-            if (!m_Stack.empty()) {
-                m_Stack.back()->OnExit();
-                m_Stack.pop_back();
-            }
+        case Op::Pop:
+            if (m_Stack.empty()) break;
+            m_Stack.back()->OnExit();
+            m_Stack.pop_back();
             if (!m_Stack.empty())
                 m_Stack.back()->OnResume();
             break;
-
-        case PendingOp::None:
-            break;
     }
-
-    m_Pending = PendingOp::None;
-    m_NextScene.reset();
 }
 
 } // namespace Zhenzhu

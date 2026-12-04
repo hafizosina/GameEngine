@@ -120,3 +120,21 @@ sm->Pop();
 | `Switch` | Replace current scene — menu → game, game → game-over |
 | `Push` | Overlay on top — game → pause menu, game → dialog |
 | `Pop` | Remove overlay — pause menu → game |
+
+### Scene operations are deferred
+
+`Switch`, `Push` and `Pop` never change the stack when you call them. They are queued, and the queue
+is applied once per frame at the end of `SceneManager::Update` (after the transition's and the top
+scene's `Update`). So it is safe to call them from a scene's own `Update`/`FixedUpdate`, `OnEnter`,
+`HandleBack` or a UI button callback: the calling scene stays alive until that call returns.
+
+- `Top()` / `Size()` still show the old stack right after the call; the new scene's `OnEnter` runs at
+  the end of the frame, and it is rendered that same frame (before its first `Update`).
+- Several calls in one frame run in order (`Switch(A)` then `Push(B)` gives A under B).
+- With a transition, the operation waits for the transition's midpoint (screen covered), then is
+  applied at the end of that frame's `Update`.
+- A transition requested while another is running waits until the running one has finished; it is
+  never replaced mid-animation, and operations queued behind it wait too.
+- `Switch` calls `OnExit` on every scene in the stack, top first, before destroying any of them.
+- The first `Switch` in `main.cpp` (before `app.Run()`) is applied at the end of the first frame's
+  `Update`, so the first scene appears on the first frame.

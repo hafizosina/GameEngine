@@ -142,9 +142,10 @@ null `onDied` means "just destroy me". Pooled entities release themselves back t
 `onDied`. There is deliberately no `DestroyOnDeath` tag.
 
 ### Scenes
-`Switch` replaces the top scene, `Push` overlays (the one below gets `OnPause`), `Pop` resumes it. Always
-animate out first, and perform the switch inside the exit animation's completion callback —
-`SceneManager` does this for you via its transition state machine.
+`Switch` replaces the whole stack (`OnExit` on every scene, top first), `Push` overlays (the one below
+gets `OnPause`), `Pop` resumes it. All three are queued and applied at the end of
+`SceneManager::Update`, so they are safe to call from a scene's own `Update` or a UI callback. With a
+transition, the change waits for the transition's midpoint; `SceneManager` does this for you.
 
 ---
 

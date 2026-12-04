@@ -106,3 +106,19 @@ target_link_directories(UILab PRIVATE
     "${RAYLIB_LIB_DIR}"
 )
 set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# ── Engine tests (headless, tests/) ──────────────
+# Mirrors `scons app=tests`. Never opens a window. Run: ./build/EngineTests [name-filter]
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp")
+
+add_executable(EngineTests ${TEST_SOURCES})
+target_include_directories(EngineTests PRIVATE "tests")
+target_link_libraries(EngineTests
+    PRIVATE zhenzhu-engine
+    PRIVATE raylib
+    PRIVATE GL m pthread dl rt X11
+)
+target_link_directories(EngineTests PRIVATE
+    "${RAYLIB_LIB_DIR}"
+)
+set_target_properties(EngineTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

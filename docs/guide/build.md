@@ -21,6 +21,22 @@ The build produces:
   `-O2`, even in debug builds)
 - `build/MyGame` — the game executable
 
+### Engine tests (headless)
+
+```bash
+scons app=tests              # builds build/EngineTests from tests/*.cpp against libzhenzhu-engine.a
+./build/EngineTests          # runs every test; never opens a window
+./build/EngineTests Scene    # only tests whose name contains "Scene"
+
+scons app=tests sanitize=1   # AddressSanitizer + UBSan build into build/asan/ (own objects + lib)
+./build/asan/EngineTests
+```
+
+Each test prints a `PASS`/`FAIL` line; the exit code is the number of failed checks. The harness is
+`tests/Test.hpp` (no external framework): `TEST(Name) { CHECK(expr); CHECK_EQ(a, b); }`. A new
+`tests/*.cpp` is picked up automatically. Only test code that needs no window or GL context (no
+texture loads, no drawing). `CMakeLists.txt` has a matching `EngineTests` target.
+
 **Every `.cpp` you create in `game/src/` must be reachable from `SConstruct`.**  
 The existing glob already covers all subdirectories one level deep:
 ```python
