@@ -1,8 +1,11 @@
 # Design — `World`: registry, physics, pools and a phased schedule
 
-> **Status: not implemented.** Written 2026-12-04 for review item A5, promoted to required by the
-> architecture direction note (docket `QC7TXP`). Must land **before physics step 3**, so the Box2D
-> world has a home. Tracked in docket as A5.
+> **Status: implemented** (2026-12-05) — `engine/world/World.{hpp,cpp}`, `Scene::m_World`,
+> `GameplayScene` registers its systems by phase. Usage: `docs/guide/ecs.md` § World. Written
+> 2026-12-04 for review item A5 (docket `QC7TXP`); the Box2D world (physics step 3) goes in the
+> marked slot on `World`. Deviations from the sketch below: the enemy spawn timer became a game
+> system (`game/src/systems/EnemySpawnerSystem.hpp`, first in `FixedControl`); the profiler is handed
+> down by `SceneManager::SetProfiler`, rows only for non-empty phases.
 
 ## Problem
 

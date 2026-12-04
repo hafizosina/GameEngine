@@ -43,6 +43,9 @@ void Application::Init(const std::string& gameRoot) {
     m_Audio.Init(&m_Data.settings);
     m_UI.Init(&m_Data.theme, &m_Resources);
     m_SceneManager.Init();
+#ifdef ENGINE_DEBUG
+    m_SceneManager.SetProfiler(&m_Profiler);   // F3: one row per World phase of the top scene
+#endif
 
     // ── Register services ────────────────────────────
     ServiceLocator::Register(&m_Window);

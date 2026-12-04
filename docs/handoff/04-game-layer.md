@@ -190,8 +190,8 @@ Health& hp = reg.Emplace<Health>(obj->entity, Health{1, 1, {}});
 hp.onDied  = [cleanup](entt::entity e, Registry& r) { cleanup(r.Raw(), e); };
 ```
 Two independent paths end a bullet — the lifetime timer and taking damage — and both funnel through one
-`cleanup` lambda that releases to the pool and destroys the entity. The pool lives on the **scene**
-(`PoolManager m_PoolManager`), never on a component.
+`cleanup` lambda that releases to the pool and destroys the entity. The pool lives on the **scene's
+World** (`m_World.pools`), never on a component.
 
 ### Wall
 `CreateWall` (64×64 box collider, `SolidObject`, `IsWall`) plus `CreateWallRow` / `CreateWallColumn`
@@ -201,51 +201,44 @@ helpers that lay out `count` tiles 64 px apart.
 
 ## `GameplayScene` — how a scene is assembled
 
-Members (header): 10 systems, a `PoolManager`, a `Camera2D`, a `TileMap` + `TilemapRenderSystem`, and the
-spawn timer state. `Scene` supplies `m_Registry`.
+Members (header): presentation only — `RenderSystem2D`, `RenderQueue`, `Camera2D`, `TileMap` +
+`TilemapRenderSystem`, the HUD canvas and the player entity. The simulation (registry, bullet pool,
+systems) is `Scene::m_World`; `m_Registry` is a reference to `m_World.registry`.
 
 ### `OnEnter`
 ```cpp
-m_MaxEnemies         = dm->gameConfig.GetInt  ("gameplay.maxEnemies", 50);
-m_EnemySpawnInterval = dm->gameConfig.GetFloat("gameplay.enemySpawnInterval", 1.f);
-int poolSize         = dm->gameConfig.GetInt  ("gameplay.bulletPoolSize", 30);
-
 m_Player = CreatePlayer(m_Registry, rm);
-m_PoolManager.Register<Bullet>("bullets", poolSize);
-m_SpawnSystem.Register(SpawnTypes::BULLET,
+m_World.pools.Register<Bullet>("bullets", poolSize);
+
+m_World.Add<ScriptSystem>(Phase::FrameInput);                 // player input → velocity, SpawnQueue
+m_World.Add<SpawnSystem> (Phase::FrameInput).Register(SpawnTypes::BULLET,
     [this, rm](Registry& reg, entt::entity, Vec2 origin, Vec2 dir) {
-        CreateBullet(reg, rm, m_PoolManager, origin, dir);     // captures the scene for its pool
+        CreateBullet(reg, rm, m_World.pools, origin, dir);    // captures the scene for its pool
     });
+m_World.Add<EnemySpawnerSystem>(Phase::FixedControl, rm, spawnInterval, maxEnemies, spawnRadius);
+m_World.Add<SensorSystem>         (Phase::FixedControl);     // fill Sensor::hits BEFORE the AI reads them
+m_World.Add<FSMSystem>            (Phase::FixedControl);     // AI decides velocity
+m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);     // integrate
+m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);     // push out of overlaps
+m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);    // fill Contacts
+m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);    // apply damage / run onDied
+m_World.Add<TimerSystem>          (Phase::FixedGameplay);    // bullet lifetimes
 SetupTilemap();
 SpawnWalls();
 m_Camera.Init(playerPos, {gameW*0.5f, gameH*0.5f}, 1.f);
 ```
+`OnExit` calls `m_World.Clear()` (systems → entities → pools) and empties the HUD.
 
-### `Update` — the order is load-bearing
-```cpp
-// camera follow + aim: mouse screen → game → world
-Vec2 screenPos = input->GetMouse().GetPosition() - renderer->GetViewportOffset();
-m_Registry.Get<AimPosition>(m_Player).world = m_Camera.ScreenToWorld(screenPos);
-m_Camera.Update(dt);
-
-// enemy spawn budget
-if (m_EnemySpawnTimer > m_EnemySpawnInterval && registry.View<EnemyAI>().size() < m_MaxEnemies) SpawnEnemy();
-
-m_TimerSystem.Update(m_Registry, dt);     // lifetimes first — may destroy entities
-m_ScriptSystem.Update(m_Registry, dt);    // player input → pushes SpawnQueue entries
-m_SpawnSystem.Update(m_Registry);         // drains queues → creates bullets
-m_SensorSystem.Update(m_Registry);        // fill Sensor::hits BEFORE the AI reads them
-m_FSMSystem.Update(m_Registry, dt);       // AI decides velocity
-m_MovementSystem.Update(m_Registry, dt);  // integrate
-m_SolidCollision.Update(m_Registry);      // push out of overlaps
-m_CollisionSystem.Update(m_Registry);     // fill Contacts
-m_DamageSystem.Update(m_Registry);        // apply damage / run onDied
-```
+### Fixed step and frame — the order is load-bearing
+`FixedUpdate` is `Scene`'s default: `World::FixedUpdate` = Interpolation snapshot, then the fixed phases
+above. `Update` runs the HUD (the joystick writes the move axis), camera follow of the **interpolated**
+player, aim (pointer screen → game → world), `m_Camera.Update`, then `m_World.Update(dt)` (FrameInput:
+Script, then Spawn).
 
 ### `Render` — the Z-order sandwich
 ```cpp
 m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));                // cull rect
-m_RenderSystem.Submit(m_Registry, m_RenderQueue, timer->GetAlpha());      // interpolated sprites
+m_RenderSystem.Submit(m_Registry, m_RenderQueue, m_World.Alpha());        // interpolated sprites
 BeginMode2D(m_Camera.GetRaylibCamera());                                  // ← should be renderer->BeginCamera
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH,  0, 49);
     m_RenderQueue.Flush(*renderer);                                       // layer → y → texture → id
@@ -265,8 +258,8 @@ square and two Water ponds with nested loops, then bakes:
 DualGridAutotiler::Bake(ground, m_TileMap.terrainRegistry, {-50, -50, 100, 100});
 ```
 `SpawnWalls()` places 50 wall tiles from a **fixed seed (1337)**, snapped to the 32 px grid, keeping a
-200 px clear radius around the player spawn. `SpawnEnemy()` spawns on a circle of radius 1000 around the
-origin. This is all the "world generation" that exists — replacing it is Phase 8D.
+200 px clear radius around the player spawn. `EnemySpawnerSystem` (`game/src/systems/`) spawns on a circle of radius
+`gameplay.enemySpawnRadius` (1000) around the origin. This is all the "world generation" that exists — replacing it is Phase 8D.
 
 ---
 
@@ -281,7 +274,7 @@ origin. This is all the "world generation" that exists — replacing it is Phase
 
 **A new spawn type** (no engine change needed)
 1. add a constant to `SpawnTypes.hpp`
-2. `m_SpawnSystem.Register(SpawnTypes::X, handler)` in `OnEnter`
+2. `m_World.Find<SpawnSystem>()->Register(SpawnTypes::X, handler)` in `OnEnter` (or chain it on the `Add`)
 3. give the spawning entity a `SpawnQueue` with `typeId = SpawnTypes::X`
 4. push entries from its `Script` (or any system)
 

@@ -78,4 +78,4 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | **No 3D** | Everything is 2D | Never add 3D rendering |
 | **No spawn-type components** | `SpawnQueue` + integer `typeId` | `ShootIntent`, `BirthIntent`, etc. |
 | **Timers use TimerComponent** | `TimerComponent{.timeLeft=2.f, .onTimeout=...}` | Timer countdown in Script lambda |
-| **Pools owned by scene** | `PoolManager m_PoolManager` in scene | Pool pointer in component |
+| **Pools owned by scene** | `m_World.pools` (the scene's World) | Pool pointer in component |

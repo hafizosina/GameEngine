@@ -48,7 +48,7 @@ void MyScene::OnEnter() {
 void MyScene::OnExit() {
     LOG_INFO("MyScene exited");
     m_Canvas.RemoveAllChildren();
-    m_Registry.Clear();
+    m_World.Clear();   // systems, entities, pools
 }
 
 void MyScene::OnPause()  { /* pause music, etc. */ }
@@ -73,7 +73,11 @@ void MyScene::Render() {
 } // namespace Zhenzhu
 ```
 
-`m_Registry` is already declared in `Scene` — use it directly inside your scene class.
+Every `Scene` owns a `World m_World` (registry, pools, phased systems — see `ecs.md` § Systems and
+the World); `m_Registry` is a reference to `m_World.registry`, use either. Register systems in
+`OnEnter` with `m_World.Add<S>(Phase::…)`. The defaults `Scene::FixedUpdate` / `Scene::Update` run the
+World's fixed / frame phases; if you override `Update` and have systems, call `m_World.Update(dt)` in
+it. UI-only scenes (splash, menu) override `Update` and leave the World empty.
 
 ### FixedUpdate vs Update
 
@@ -85,8 +89,8 @@ void MyScene::Render() {
 
 Only the top scene gets `FixedUpdate`; a paused scene below an overlay doesn't simulate.
 
-Rendering: call `InterpolationSystem::Snapshot(m_Registry)` first thing in `FixedUpdate`, and pass
-`ServiceLocator::Get<Timer>()->GetAlpha()` to `RenderSystem2D::Submit`. Entities with `Velocity2D` get
+Rendering: `World::FixedUpdate` calls `InterpolationSystem::Snapshot` first thing in every fixed step
+(don't call it yourself); pass `m_World.Alpha()` (= `Timer::GetAlpha()`) to `RenderSystem2D::Submit`. Entities with `Velocity2D` get
 an `Interpolation` component automatically and draw between their last two steps, so motion is smooth
 at any refresh rate. A camera that follows an entity should follow
 `InterpolationSystem::Position(reg, e, alpha)`. `GameplayScene` is the reference.
