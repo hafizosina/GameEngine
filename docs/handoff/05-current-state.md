@@ -80,6 +80,6 @@ dialog that replaces the missing soft keyboard. The x86_64 emulator can't run th
 ## Testing
 
 Two automated tests: `./build/UILab --selftest` (UI, needs a display) and `./build/EngineTests`
-(headless, `scons app=tests`; scene manager and collision so far, see `docs/guide/build.md`; ASan
+(headless, `scons app=tests`; scene manager, collision and resource handles so far, see `docs/guide/build.md`; ASan
 variant via `sanitize=1`). Everything else is "it compiles, then run `./build/MyGame` (or the APK)
 and look at it". Budget for manual verification in any plan.

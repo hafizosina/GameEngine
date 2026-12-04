@@ -37,11 +37,36 @@ namespace Zhenzhu::Assets {
 ```cpp
 #include "assets/AssetIDs.hpp"
 
-auto tex = ServiceLocator::Get<ResourceManager>()->LoadTexture(Assets::TEX_MY_SPRITE);
+auto* rm = ServiceLocator::Get<ResourceManager>();
+TextureHandle tex = rm->LoadTexture(Assets::TEX_MY_SPRITE);   // store this, e.g. in a Sprite
+Vec2 size = renderer->GetTextureSize(tex);                    // or rm->GetTextureInfo(tex)
+renderer->DrawTexture(tex, dest);
 ```
 
 The engine auto-detects whether the real file exists or falls back to the placeholder. You never
 need to check this yourself.
+
+### Texture handles
+
+`LoadTexture` returns a `TextureHandle` (`engine/resources/Handle.hpp`): a slot index plus a
+generation, 8 bytes, copy it freely. The same ID returns the same handle until it is unloaded. Game
+code never sees raylib's `Texture2D`; `Renderer2D`'s draw functions take the handle and resolve it
+at draw time.
+
+| Situation | What the handle draws |
+|---|---|
+| loaded | the texture |
+| asset missing / file unreadable | `rm->FallbackTexture()`: the shared magenta/black checker (a permanent handle) |
+| unloaded (`Unload`, `UnloadUnused`, `Clear`) | stale: the fallback, with one warning per handle. Never the texture that later reuses the GPU id or the slot |
+| null (`TextureHandle{}`) | the fallback, one warning (tile layers skip a null tileset instead) |
+| reloaded (`rm->ReloadTexture(id)`) | the new pixels: the slot is reused in place, so existing handles stay valid |
+
+`rm->IsAlive(h)` tells whether a handle still points at its texture. The store behind it is
+`ResourceSlots<T, Tag>` (`engine/resources/ResourceSlots.hpp`): a slot vector + free list, where
+removing bumps the slot's generation. It is generic: fonts, sounds and music still go by value
+today and can move onto `Handle<FontTag>` etc. the same way.
+
+`LoadTextureAsync(id, [](TextureHandle h) { ... })` works the same, the callback gets the handle.
 
 ### Placeholder generation — SplashScene
 
@@ -60,7 +85,7 @@ tracker->BakeMissing(true);       // force-rebake ALL assets
 
 | JSON `"type"` | Load function | Return type |
 |---|---|---|
-| `"TEXTURE"` | `rm->LoadTexture(id)` | `Texture2D` |
+| `"TEXTURE"` | `rm->LoadTexture(id)` | `TextureHandle` |
 | `"FONT"` | `rm->LoadFont(id)` | `Font` |
 | `"SOUND"` | `rm->LoadSound(id)` | `Sound` |
 | `"MUSIC"` | `rm->LoadMusic(id)` | `Music` |

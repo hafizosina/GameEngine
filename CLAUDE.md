@@ -105,8 +105,10 @@ directly (e.g. `BeginScissorMode`) needs screen space.
 ## Patterns
 
 **Asset:** ID → `ResourceManager::Load*` → `AssetTracker::Resolve` (REAL → PLACEHOLDER → MISSING) →
-`FileSystem::ResolvePath` → loader → cached by ID. Missing assets are baked at `SplashScene` by
-game-supplied bakers (`game/src/dev/`).
+`FileSystem::ResolvePath` → loader → cached by ID. Textures come back as a `TextureHandle`
+(index + generation): `Unload`/`UnloadUnused`/`Clear` make old handles stale, and a stale or null
+handle draws the magenta fallback, never a reused GPU texture. Missing assets are baked at
+`SplashScene` by game-supplied bakers (`game/src/dev/`).
 
 **Config:** `ServiceLocator::Get<DataManager>()->gameConfig.GetFloat("player.speed", 250.f)`.
 
@@ -123,8 +125,10 @@ call raylib GPU or audio functions off the main thread.
 
 ## Known deviations — don't cite a rule the surrounding code breaks
 
-- raylib types leak through engine public headers (`ResourceManager` returns `Texture2D`, `Sprite` holds
-  one, `Camera2D::GetRaylibCamera()`). De-facto boundary: raylib types are the renderer layer's currency.
+- raylib types still leak through some engine public headers (`LoadFont`/`LoadSound`/`LoadMusic`
+  return raylib types, `Camera2D::GetRaylibCamera()`). Textures are fixed: `LoadTexture` returns a
+  `TextureHandle`, `Sprite`/`TerrainInfo`/`TileLayer` hold one; only the renderer layer
+  (`Renderer2D`, `ResourceManager::ResolveTexture`) sees `Texture2D`.
 - `GameplayScene::Render` calls `BeginMode2D`/`EndMode2D` directly instead of `Renderer2D::BeginCamera`.
 - Input action names are magic strings, and `GetAction()` can return `nullptr` unchecked.
 - Box2D 3.2.0 is vendored and compiled, but not wrapped yet (the 2.4 wrapper was deleted); the demo

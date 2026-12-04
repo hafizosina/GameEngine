@@ -53,7 +53,7 @@ m_Registry.Destroy(e);
 | `SolidObject` | `layer` (uint32), `mask` (uint32) | Layer-based solid body. Bits: 0x01=world, 0x02=player, 0x04=enemy, 0x08=projectile |
 | `Sensor` | `shape`, `size`, `offset`, `hits[32]`, `hitCount` | Proximity sensor; populated by SensorSystem each frame |
 | `Target` | `entity`, `position`, `hasTarget`, `radius` | AI targeting — entity or world position |
-| `Sprite` | `texture`, `src`, `origin`, `rotation`, `scale`, `tint`, `layer` (`int16_t`), `sortOffset`, `flipX/Y`, `visible` | Submitted by RenderSystem2D to a `RenderQueue`; drawn back to front by `layer`, then `y + sortOffset`, then texture, then entity id (see rendering.md, Draw order) |
+| `Sprite` | `texture` (`TextureHandle`), `src` (`{0,0,0,0}` = whole texture), `origin`, `rotation`, `scale`, `tint`, `layer` (`int16_t`), `sortOffset`, `flipX/Y`, `visible` | Submitted by RenderSystem2D to a `RenderQueue`; drawn back to front by `layer`, then `y + sortOffset`, then texture, then entity id (see rendering.md, Draw order) |
 | `Animator` | `frames`, `fps`, `currentFrame`, `timer` | Driven by AnimationSystem |
 | `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `debugColor` | **position + offset = centre**; Box spans ± size/2, Circle radius = size.x. `debugColor` overrides F1 overlay color |
 | `RigidBody2D` | `type` (Static/Dynamic/Kinematic), `density`, `friction`, `restitution` | Box2D body |

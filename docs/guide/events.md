@@ -57,8 +57,8 @@ EventBus::Clear();
 ```cpp
 auto* rm = ServiceLocator::Get<ResourceManager>();
 
-rm->LoadTextureAsync(Assets::TEX_MY_SPRITE, [](Texture2D tex) {
-    // called on the main thread once loading finishes — safe to upload to GPU here
+rm->LoadTextureAsync(Assets::TEX_MY_SPRITE, [](TextureHandle tex) {
+    // called on the main thread once the texture is uploaded; store the handle (e.g. in a Sprite)
 });
 ```
 

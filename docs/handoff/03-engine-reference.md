@@ -134,15 +134,36 @@ class AssetTracker {
     void Report() const;                    // status table to the log
 };
 
+// resources/Handle.hpp: generic {index, generation}; index 0 = null. Tag makes kinds distinct.
+template<typename Tag> struct Handle { uint32_t index = 0, generation = 0; bool IsValid() const; /* ==, != */ };
+using TextureHandle = Handle<TextureTag>;
+
+// resources/ResourceSlots.hpp: generational slot store (vector + free list), no GPU code.
+template<typename T, typename Tag = T> class ResourceSlots {
+    Handle<Tag> Add(T);
+    const T* Resolve(Handle<Tag>) const;           // nullptr if null or stale
+    bool Remove(Handle<Tag>, T* out = nullptr);    // bumps the generation: old handles go stale
+    bool Replace(Handle<Tag>, T, T* old = nullptr); // hot reload in place, handle stays valid
+    void ForEach(fn);  void Clear(onRemove);  size_t AliveCount() const;  size_t SlotCount() const;
+};
+
+struct TextureInfo { int width, height; bool fallback; };
+
 class ResourceManager {
     void Init(AssetTracker*, AsyncManager*);
-    Texture2D LoadTexture(const std::string& id);   // (raylib type)
+    TextureHandle LoadTexture(const std::string& id);   // cached by ID: same ID → same handle
+    TextureHandle FallbackTexture() const;              // permanent handle, magenta checker
+    bool          IsAlive(TextureHandle) const;         // false for null / stale
+    TextureInfo   GetTextureInfo(TextureHandle);        // fallback's size if stale / null
+    Texture2D     ResolveTexture(TextureHandle);        // renderer layer only; stale → fallback, logged once
+    bool          ReloadTexture(const std::string& id); // same slot: existing handles stay valid
+    size_t        TextureSlotCount() const;
     Font      LoadFont(const std::string& id);
     Sound     LoadSound(const std::string& id);
     Music     LoadMusic(const std::string& id);
     Json      LoadData(const std::string& id);
-    void LoadTextureAsync(const std::string& id, std::function<void(Texture2D)> onDone);
-    void Unload(const std::string& id);
+    void LoadTextureAsync(const std::string& id, std::function<void(TextureHandle)> onDone);
+    void Unload(const std::string& id);                 // textures: every copy of the handle goes stale
     void UnloadUnused(const std::unordered_set<std::string>& activeIds);
     void Clear();
     void GetCacheStats() const;
@@ -207,7 +228,7 @@ while systems take `Registry&`.
 | `Velocity2D` | `linear` (`Vec2`), angular |
 | `Health` | `current`, `max`, `std::function<void(entt::entity, Registry&)> onDied` |
 | `DealsDamage` | `int amount` |
-| `Sprite` | `Texture2D texture` *(raylib)*, `src`, `origin`, `rotation`, `scale`, `tint`, `flipX/Y`, `visible` |
+| `Sprite` | `TextureHandle texture`, `src` (`{0,0,0,0}` = whole texture), `origin`, `rotation`, `scale`, `tint`, `flipX/Y`, `visible` |
 | `Animator` | frames, currentFrame, frameTimer, fps |
 | `Collider2D` | `ColliderShape shape {Box,Circle}`, `size` (Box: w/h, Circle: `size.x` = radius), `offset`, `isTrigger`, `debugColor` |
 | `SolidObject` | `uint32_t layer`, `uint32_t mask`, `CollidesWith(other)` |
@@ -282,6 +303,11 @@ class Renderer2D {
     float GetScale() const;            // screen pixels per game pixel
     int   GetGameWidth() const;  int GetGameHeight() const;
 
+    void SetTextureSource(ResourceManager*);   // Application wires it; handle draws resolve through it
+    Vec2 GetTextureSize(TextureHandle);
+    // TextureHandle overloads (what systems, UI and game code use), resolved at draw time:
+    // DrawSprite, DrawTexture, DrawNineSlice, DrawTextureRegion, DrawTextureTiled, DrawSpriteEx.
+    // Texture2D versions below stay for the renderer layer (render targets, the handle overloads).
     void DrawSprite(Texture2D, Vec2 pos, Color4 tint = {255,255,255,255});
     void DrawTexture(Texture2D, Rect dest, Color4 tint = ...);
     void DrawTextureNPatch(Texture2D, NPatchInfo, Rect dest, Vec2 origin = {}, float rot = 0, Color4 = ...);
@@ -458,7 +484,7 @@ touch-count transition; `UIScrollView` converts its scissor rect to screen space
 ```cpp
 using TileID = uint16_t;        // 0 = empty, else a frame index in a 4×4 autotile sheet
 using TerrainType = uint8_t;    // 0 = void, 1+ = registered terrain
-struct TerrainInfo { bool passable; int priority; Texture2D tileset; int tilesetCols = 4; };
+struct TerrainInfo { bool passable; int priority; TextureHandle tileset; int tilesetCols = 4; };  // null tileset = not drawn
 using TerrainRegistry = std::unordered_map<TerrainType, TerrainInfo>;
 
 constexpr int CHUNK_SIZE = 32;
@@ -469,7 +495,7 @@ struct TileLayer {
     std::string name;  int zOrder;  bool walkable;  bool autotiled;
     std::map<ivec2, DataChunk> dataChunks;
     std::unordered_map<TerrainType, std::map<ivec2, VisualChunk>> terrainVisuals;  // autotiled layers
-    Texture2D tileset;  int tilesetCols = 4;
+    TextureHandle tileset;  int tilesetCols = 4;
     std::map<ivec2, VisualChunk> visualChunks;                                     // plain layers
 };
 // free functions: GetTerrain/SetTerrain/GetTile/SetTile(layer, x, y[, value])

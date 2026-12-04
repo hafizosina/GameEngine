@@ -191,7 +191,7 @@ Every terrain type must be registered in `m_TileMap.terrainRegistry` before pain
 struct TerrainInfo {
     bool      passable    = true;  // entities can walk through this terrain
     int       priority    = 0;     // autotiler blend order (higher = renders on top)
-    Texture2D tileset     = {};    // 4×4 autotile sheet (16 bitmask variants)
+    TextureHandle tileset;         // 4×4 autotile sheet (16 bitmask variants); null = not drawn
     int       tilesetCols = 4;     // always 4 for dual-grid sheets
 };
 ```

@@ -9,10 +9,12 @@
 
 auto* renderer = ServiceLocator::Get<Renderer2D>();
 
-// Sprites
+// Sprites: `texture` is a TextureHandle from ResourceManager::LoadTexture, resolved at draw
+// time (stale or null → magenta fallback checker, see assets.md "Texture handles")
 renderer->DrawSprite(texture, pos);
 renderer->DrawTexture(texture, destRect);
 renderer->DrawSpriteEx(texture, srcRect, pos, origin, rotation, scale, tint);
+Vec2 size = renderer->GetTextureSize(texture);
 
 // Text
 renderer->DrawText(font, "Hello", pos, size, spacing, color);
@@ -102,7 +104,7 @@ Entities always sit between the two tile passes. Within the entity queue the ord
 |---|---|---|
 | 1. layer | `Sprite::layer` (`int16_t`, default 0) | higher draws in front, regardless of y |
 | 2. y | interpolated `position.y + Sprite::sortOffset` | top-down: lower on screen (larger y) draws in front |
-| 3. texture id | `Sprite::texture.id` | equal y: same texture stays together, keeps raylib batching |
+| 3. texture | `Sprite::texture.index` (handle slot) | equal y: same texture stays together, keeps raylib batching |
 | 4. entity id | the entity | stable tiebreak: equal keys never swap between frames |
 
 `sortOffset` only moves the sort point, not the image: set it to half the sprite height (when the
