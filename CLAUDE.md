@@ -13,7 +13,7 @@ is and isn't done, read `docs/handoff/05-current-state.md`.
 
 ```
 engine/    core platform data assets resources async pool ecs physics renderer input
-           audio scene ui tilemap utils          ← generic, reusable; no game types in here
+           audio scene ui tilemap utils world anim   ← generic, reusable; no game types in here
 game/      config/ (6 JSON files)  assets/  src/{main.cpp, assets/, ai/, dev/, entities/, scenes/}
 android/   gradle project      scripts/   android build helpers
 docs/      guide/ (how to use) · rules.md (12 rules) · design/ (not built yet) · handoff/ (project state)
@@ -71,7 +71,7 @@ index/build; keep its globs in sync when adding a directory. Android: `docs/guid
 ## Boot order (`Application::Init`)
 
 ```
-Logger → DataManager → Window → AsyncManager → AssetTracker → ResourceManager → InputManager
+Logger → DataManager → Window → AsyncManager → AssetTracker → ResourceManager (+ SkeletonLibrary) → InputManager
 → AudioManager → Renderer2D → UITheme → UISystem → SceneManager → first scene
 ```
 (No physics world yet: Box2D v3 lands per scene — `docs/design/physics-combat.md`.)

@@ -25,6 +25,7 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | [ui.md](ui.md) | All widgets, FlexLayout, anchors, UICanvas subclass |
 | [physics.md](physics.md) | Box2D bodies, SolidObject/Collider2D, Sensor |
 | [events.md](events.md) | EventBus, custom events, async loading, object pooling |
+| [animation.md](animation.md) | Skeletal animation: JSON format, Skeleton2D / AnimTracks / AnimEvents, systems, Rig Lab |
 | [debug.md](debug.md) | F1-F5 overlays, FrameProfiler, DebugDraw2D |
 | [tilemap.md](tilemap.md) | Tilemap layers, terrain registration, autotiling, rendering, tile promotion (hybrid ECS) |
 | [utils.md](utils.md) | Math2D (Vec2, Rect, all functions), UUID generation, Serializer (JSON read/write) |
@@ -53,6 +54,7 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | Detect enemies in a radius | [physics.md](physics.md) — Sensor |
 | Load a texture without blocking | [events.md](events.md) — Async loading |
 | Draw debug collider overlays | [debug.md](debug.md) |
+| Animate a character with bones (stretch / squash) | [animation.md](animation.md) |
 | Set up a tilemap with terrain blending | [tilemap.md](tilemap.md) |
 | Make a tile destructible / interactive | [tilemap.md](tilemap.md) — Tile Promotion |
 | Check if a tile blocks movement | [tilemap.md](tilemap.md) — Walkability |
