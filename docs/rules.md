@@ -122,21 +122,27 @@ Complex AI goes into dedicated engine components: **`UtilityAI`** (scored action
 
 ---
 
-## 8. Physics Ownership — Never Write Transform2D on Dynamic Entities
+## 8. Physics Ownership — Never Write Transform2D on a Body Entity
 
-**Rule:** For entities with `BodyType::Dynamic`, Box2D owns the position. `PhysicsSystem2D::SyncFromBox2D()` overwrites `Transform2D.position` every frame. Writing to it from game code is silently ignored.
+**Rule:** For any entity with a `RigidBody2D` (so a Box2D body), the body owns the position.
+`PhysicsStepSystem` (`PhysicsWorld2D::SyncTransforms`) overwrites `Transform2D` after every fixed step;
+writing it from game code is lost (debug builds log a warning once per body). Move bodies only through
+`Physics::` (`engine/physics/Physics.hpp`), never Box2D directly.
 
 | Body type | Position owner | How to move |
 |---|---|---|
-| Static | Fixed at spawn | Don't touch after creation |
-| Kinematic | Game code | Write `transform.position` → synced to Box2D |
-| Dynamic | Box2D | Use `physSys.SetVelocity` / `ApplyImpulse` / `ApplyForce` |
+| Static | Fixed at spawn | Don't move; `Physics::Teleport` if you really must |
+| Kinematic | Box2D, from its velocity | `Physics::SetVelocity` |
+| Dynamic | Box2D | `Physics::SetVelocity` / `ApplyImpulse`, `Teleport` for jumps |
+
+Changing `RigidBody2D` / `Collider2D` after spawn: `replace` / `patch` (rebuilds the body), never a
+`Get<>()` write. Guide: `docs/guide/physics.md`.
 
 ---
 
 ## 9. Collision Detection — Use Contacts Component, Not EventBus
 
-**Rule:** For colony sim scale (hundreds of entities), never use `EventBus::Publish(CollisionEvent{...})` in per-frame collision loops. Use the `Contacts` component instead.
+**Rule:** For colony sim scale (hundreds of entities), never use `EventBus::Publish(CollisionEvent{...})` in per-frame collision loops. Poll components: `PhysicsContacts` / `SensorOverlap` for Box2D bodies (written by `PhysicsStepSystem`), `Contacts` for the old `CollisionSystem2D` path (until physics step 5).
 
 **Why:** `CollisionSystem2D` runs O(triggers × entities) per frame. At 50 triggers × 500 units, EventBus publishing means 25,000 dynamic dispatches per frame. `Contacts` writes into a fixed array — zero allocations, cache-friendly, deterministic.
 
@@ -149,7 +155,8 @@ for (auto [e, contacts] : reg.View<IsTrigger, Contacts>().each()) {
 }
 ```
 
-**EventBus `CollisionEvent` is only for Box2D `BeginContact`** — fires once per contact pair start (low frequency). Keep it for rare events like projectile impacts.
+The Box2D wrapper publishes nothing on the EventBus; if a rare, low-frequency event is wanted (level
+exit reached), a game system reads `PhysicsContacts` / `SensorOverlap` and publishes its own struct.
 
 ---
 

@@ -55,8 +55,11 @@ m_Registry.Destroy(e);
 | `Target` | `entity`, `position`, `hasTarget`, `radius` | AI targeting — entity or world position |
 | `Sprite` | `texture` (`TextureHandle`), `src` (`{0,0,0,0}` = whole texture), `origin`, `rotation`, `scale`, `tint`, `layer` (`int16_t`), `sortOffset`, `flipX/Y`, `visible` | Submitted by RenderSystem2D to a `RenderQueue`; drawn back to front by `layer`, then `y + sortOffset`, then texture, then entity id (see rendering.md, Draw order) |
 | `Animator` | `frames`, `fps`, `currentFrame`, `timer` | Driven by AnimationSystem |
-| `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `debugColor` | **position + offset = centre**; Box spans ± size/2, Circle radius = size.x. `debugColor` overrides F1 overlay color |
-| `RigidBody2D` | `type` (Static/Dynamic/Kinematic), `density`, `friction`, `restitution` | Box2D body |
+| `Collider2D` | `shape` (Box/Circle), `size`, `offset`, `isTrigger`, `debugColor`; Box2D: `isSensor`, `enableSensorEvents`, `layer`, `collidesWith`, `friction`, `restitution`, `density` | **position + offset = centre**; Box spans ± size/2, Circle radius = size.x. `isTrigger` = old systems only, `isSensor` = Box2D. `debugColor` overrides F1 overlay color |
+| `RigidBody2D` | `type` (Dynamic/Static/Kinematic), `linearDamping`, `angularDamping`, `mass` (0 = from density), `gravityScale`, `fixedRotation` (true), `bullet` | Box2D body, created lazily by `PhysicsWorld2D`; the body then owns `Transform2D` — move with `Physics::` helpers (physics.md) |
+| `PhysicsContacts` | `begin[8]`, `ended[8]`, `touching[8]` + counts | Box2D solid contacts, written by PhysicsStepSystem — poll |
+| `SensorOverlap` | `entered[8]`, `exited[8]`, `inside[16]` + counts | Box2D sensor overlaps, written by PhysicsStepSystem — poll |
+| `TimeScale` | `scale` | Per-body hit-stop / slow motion (0..1) |
 | `AudioSource` | `soundId`, `volume`, `bus`, `playOnSpawn` | |
 | `Script` | `update` (lambda) | Input reading, state flags — not timers or spawning |
 | `FiniteStateMachine` | `states`, `transitions`, `currentState` | FSM driven by FSMSystem |
@@ -204,8 +207,8 @@ the `registry` (`m_Registry` is a reference to it), the object `pools`, and the 
 | Phase | Runs from | Put here |
 |---|---|---|
 | `FixedControl` | `World::FixedUpdate` (fixed step) | intent → velocity: sensors, AI, spawn waves |
-| `FixedPhysics` | | movement, solid push-out (the Box2D step, once it exists) |
-| `FixedContacts` | | `CollisionSystem2D` → `Contacts` |
+| `FixedPhysics` | | movement, solid push-out, `PhysicsStepSystem` (Box2D step + sync) |
+| `FixedContacts` | | `CollisionSystem2D` → `Contacts`; readers of `PhysicsContacts` / `SensorOverlap` |
 | `FixedGameplay` | | damage, timers, combat |
 | `FixedLate` | | cleanup, despawn |
 | `FrameInput` | `World::Update` (once per frame) | scripts reading "pressed this frame", `SpawnSystem` |
@@ -240,7 +243,7 @@ void MyScene::OnExit() { m_World.Clear(); }   // systems, then entities, then po
   `Find<S>()` returns the first `S` (phase order) or `nullptr`.
 - **Any class with an `Update` works**, no base class: the adapter calls `Update(World&, float)`,
   `Update(Registry&, float)` or `Update(Registry&)`, whichever exists. Take `World&` when the system
-  needs the pools (or later the physics world) — see `game/src/systems/EnemySpawnerSystem.hpp`.
+  needs the pools or the physics world (`world.physics`) — see `game/src/systems/EnemySpawnerSystem.hpp`.
 - The scene's defaults call `m_World.FixedUpdate(step)` / `m_World.Update(dt)`. A scene that
   overrides `Update` (for HUD, camera, aim) calls `m_World.Update(dt)` itself.
 - Debug builds: the F3 profiler shows one row per non-empty phase (`Fixed/Physics`, `Frame/Input`, …).

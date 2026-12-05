@@ -74,7 +74,7 @@ index/build; keep its globs in sync when adding a directory. Android: `docs/guid
 Logger → DataManager → Window → AsyncManager → AssetTracker → ResourceManager → InputManager
 → AudioManager → Renderer2D → UITheme → UISystem → SceneManager → first scene
 ```
-(No physics world yet: Box2D v3 lands per scene — `docs/design/physics-combat.md`.)
+(The Box2D world is per scene: `World::physics`, created by the scene's `physics.Init` in `OnEnter`.)
 
 ## Frame order (`Application::Run`)
 
@@ -136,8 +136,8 @@ call raylib GPU or audio functions off the main thread.
   (`Renderer2D`, `ResourceManager::ResolveTexture`) sees `Texture2D`.
 - `GameplayScene::Render` calls `BeginMode2D`/`EndMode2D` directly instead of `Renderer2D::BeginCamera`.
 - Input action names are magic strings, and `GetAction()` can return `nullptr` unchecked.
-- Box2D 3.2.0 is vendored and compiled, but not wrapped yet (the 2.4 wrapper was deleted); the demo
-  resolves movement with `SolidCollisionSystem`.
+- Box2D wrapper ready (`engine/physics/`, `PhysicsStepSystem`, guide `docs/guide/physics.md`), demo port
+  pending (physics step 5): the demo still resolves movement with `SolidCollisionSystem`.
 
 Full list with locations: `docs/handoff/02-rules.md` § Known deviations.
 

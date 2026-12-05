@@ -42,7 +42,7 @@ Guide: [../guide/ui.md](../guide/ui.md).
 
 **`World` (review item A5, 2026-12-05).** `engine/world/World.{hpp,cpp}`: every scene owns a `World`
 (registry, pools, systems in phases `Fixed*` / `Frame*`); `GameplayScene` registers its systems by phase
-and has no system members. The Box2D world (physics step 3) goes in the marked slot. Not yet checked
+and has no system members. The Box2D world is `World::physics` (physics steps 3–4 done; demo port = step 5). Not yet checked
 by running `./build/MyGame` by eye. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
 
 ---

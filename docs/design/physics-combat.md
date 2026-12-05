@@ -1,6 +1,13 @@
 # Design — Physics (Box2D v3) and action combat
 
-> **Status: not implemented.** Plan written 2026-12-04. Replaces review item A1 ("decide Box2D") with
+> **Status: steps 1–4 done** (2026-12-05) — fixed timestep, Box2D v3.2.0 vendored, wrapper
+> (`engine/physics/`, `PhysicsStepSystem`, layers from `game_config.json`, F1 debug draw), polled
+> `PhysicsContacts` / `SensorOverlap` and queries, headless tests in `tests/PhysicsTests.cpp`. Usage:
+> `docs/guide/physics.md`. Next: step 5 (port the demo), step 6 (combat). Deviations from the sketch
+> below: bodies are created lazily at the start of the step (not in `on_construct`), so component order
+> doesn't matter; the contact component is `PhysicsContacts` (old `Contacts` stays until step 5);
+> `PhysicsBody` holds only the id (interpolation uses the existing `Interpolation` component). Plan
+> written 2026-12-04. Replaces review item A1 ("decide Box2D") with
 > the decision: **keep Box2D, upgrade to v3.2.0, top-down action combat**. Tracked in docket
 > (project GameEngine, item "Physics + combat (Box2D v3)").
 
