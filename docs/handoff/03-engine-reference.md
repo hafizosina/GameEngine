@@ -457,26 +457,31 @@ and `TilemapRenderSystem`.
 
 ---
 
-## anim/ — skeletal animation (stage 1, rigid parts)
+## anim/ — skeletal animation (stage 1 rigid parts + stage 4 IK / procedural layer)
 
 Guide: `docs/guide/animation.md`. No raylib below the render system; skeleton math is headless.
 
 | File | What |
 |---|---|
-| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds) |
+| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds), `IkConstraintData` (1- or 2-bone, target bone, mix, bendPositive, stretch / compress / uniform / maxStretch; `ik` in application order) |
 | `AnimCurve.hpp` | linear / stepped / normalised cubic bezier; `AnimCurves::Apply` |
-| `Affine2.hpp` | 2×3 matrix: `Apply`, `*`, `FromTRS` |
+| `Affine2.hpp` | 2×3 matrix: `Apply`, `ApplyVector`, `*`, `Inverse`, `FromTRS` |
 | `SkeletonLoader.hpp/.cpp` | our JSON → `SkeletonData` + validation (`errors` fatal, `warnings`); texture resolver callback |
 | `SkeletonLibrary.hpp/.cpp` | ServiceLocator service: `Get(assetId)` via `ResourceManager::LoadData` + `LoadTexture`, cached (failures too) |
-| `Skeleton2D.hpp` | components `Skeleton2D` (data*, `SkeletonPose` sized once), `AnimTracks` (track[1]), `AnimEvents` (fixed 16) |
-| `Skeleton.hpp/.cpp` | `Skeletons::Init/Play/SetToSetupPose/ApplyAnimation/AdvanceTrack/BoneWorld/UpdateWorld` |
-| `SkeletonSystems.hpp` | `SkeletonAnimSystem`, `SkeletonWorldSystem` (Phase::FrameAnimation) |
-| `SkeletonRenderSystem.hpp` | `SkeletonRenderSystem::Submit(reg, queue, alpha)`; `Skeletons::RootMatrix/SubmitSkeleton/BoneWorldPosition` |
+| `Skeleton2D.hpp` | components `Skeleton2D` (data*, `SkeletonPose` sized once), `AnimTracks` (track[1]), `AnimEvents` (fixed 16), `BoneOverrides` (fixed 8: bone → scaleX / scaleY ×, rotation +; `SetSquash(bone, s)`, `Squash(s)` = {1/(1-s), 1-s}), `SkeletonTargets` (fixed 4: constraint → skeleton-space point, mix, bend) |
+| `Skeleton.hpp/.cpp` | `Skeletons::Init/Play/SetToSetupPose/ApplyAnimation/AdvanceTrack/BoneWorld/LocalMatrix/ApplyOverrides/UpdateWorld(data, pose, overrides*, targets*)` |
+| `SkeletonIK.cpp` | `Skeletons::ApplyIk` — one-bone aim, two-bone (law of cosines; bisection if the first bone's own scale is non-uniform), stretch, mix; solved in the first bone's parent space so mirrored / non-uniform parents are exact |
+| `Spring.hpp` | `SpringFloat` + `Springs::Step(s, target, stiffness, damping, dt)` (sub-stepped), `DampingForRatio`, `AtRest` |
+| `SkeletonSystems.hpp` | `SkeletonAnimSystem`, `SkeletonWorldSystem` (Phase::FrameAnimation; reads `BoneOverrides` / `SkeletonTargets` if present) |
+| `SkeletonRenderSystem.hpp` | `SkeletonRenderSystem::Submit(reg, queue, alpha)`; `Skeletons::RootMatrix/SubmitSkeleton/BoneWorldPosition/WorldToSkeleton` |
 | `SkeletonDebugDraw.hpp` | bone overlay (F4, Rig Lab) |
 
 World matrices are in skeleton space; the entity `Transform2D` (interpolated) is applied at submit, so
 `scale.x = -1` mirrors. Inherit-mode math follows the established 2D runtimes. Events: `[prev, cur)` per
 update, pass end inclusive, wraps handled (≤ 8 whole passes fired per update).
+Frame order: sample (`pose.local`) → procedural layer → world pass → IK (each constraint recomputes
+the bones from its first bone on) → render. The world pass writes `pose.applied` and never `pose.local`,
+so it is idempotent.
 
 ---
 

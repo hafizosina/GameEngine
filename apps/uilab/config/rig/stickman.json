@@ -1,5 +1,5 @@
 {
-  "skeleton": { "version": 1, "note": "Rig Lab test figure: 6 bones, rigid parts. Engine space: y down, degrees clockwise." },
+  "skeleton": { "version": 1, "note": "Rig Lab test figure: 6 bones, rigid parts, one 2-bone IK (runtime target). Engine space: y down, degrees clockwise." },
   "bones": [
     { "name": "root" },
     { "name": "hip",      "parent": "root",     "y": -60, "rotation": -90, "length": 50 },
@@ -7,6 +7,9 @@
     { "name": "upperArm", "parent": "hip",      "x": 45, "rotation": 90, "length": 30 },
     { "name": "forearm",  "parent": "upperArm", "x": 30, "length": 28 },
     { "name": "hand",     "parent": "forearm",  "x": 28, "length": 8 }
+  ],
+  "ik": [
+    { "name": "reach", "bones": ["upperArm", "forearm"], "bendPositive": false, "stretch": true, "maxStretch": 2 }
   ],
   "slots": [
     { "name": "legs",     "bone": "root",     "attachment": "legs" },

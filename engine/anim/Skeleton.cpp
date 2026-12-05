@@ -51,10 +51,11 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     skeleton.data = data;
     SkeletonPose& p = skeleton.pose;
     if (!data) {
-        p.local.clear(); p.world.clear(); p.slots.clear(); p.drawOrder.clear();
+        p.local.clear(); p.applied.clear(); p.world.clear(); p.slots.clear(); p.drawOrder.clear();
         return;
     }
     p.local.resize(data->bones.size());
+    p.applied.resize(data->bones.size());
     p.world.resize(data->bones.size());
     p.slots.resize(data->slots.size());
     p.drawOrder.resize(data->slots.size());
@@ -267,12 +268,61 @@ Affine2 BoneWorld(const Affine2* parent, const BoneTransform& l, BoneInherit inh
     return w;
 }
 
-void UpdateWorld(const SkeletonData& data, SkeletonPose& pose) {
-    const size_t n = std::min(data.bones.size(), std::min(pose.local.size(), pose.world.size()));
-    for (size_t i = 0; i < n; ++i) {
+Affine2 LocalMatrix(const BoneTransform& l) {
+    return BoneWorld(nullptr, l, BoneInherit::Normal);
+}
+
+void ApplyOverrides(SkeletonPose& pose, const BoneOverrides* overrides) {
+    if (pose.applied.size() != pose.local.size()) pose.applied.resize(pose.local.size());   // Init sizes it; only a hand-built pose lands here
+    std::copy(pose.local.begin(), pose.local.end(), pose.applied.begin());
+    if (!overrides) return;
+    for (int i = 0; i < overrides->count; ++i) {
+        const BoneOverride& o = overrides->entries[i];
+        if (o.bone < 0 || o.bone >= (int)pose.applied.size()) continue;
+        BoneTransform& b = pose.applied[(size_t)o.bone];
+        b.scaleX   *= o.scaleX;
+        b.scaleY   *= o.scaleY;
+        b.rotation += o.rotation;
+    }
+}
+
+namespace {
+
+// pose.world for bones [from, n) from pose.applied.
+void WorldPass(const SkeletonData& data, SkeletonPose& pose, size_t from) {
+    const size_t n = std::min(data.bones.size(), std::min(pose.applied.size(), pose.world.size()));
+    for (size_t i = from; i < n; ++i) {
         const BoneData& b = data.bones[i];
         const Affine2* parent = b.parent >= 0 ? &pose.world[(size_t)b.parent] : nullptr;
-        pose.world[i] = BoneWorld(parent, pose.local[i], b.inherit);
+        pose.world[i] = BoneWorld(parent, pose.applied[i], b.inherit);
+    }
+}
+
+} // namespace
+
+void UpdateWorld(const SkeletonData& data, SkeletonPose& pose, const BoneOverrides* overrides,
+                 const SkeletonTargets* targets) {
+    ApplyOverrides(pose, overrides);
+    WorldPass(data, pose, 0);
+
+    for (size_t c = 0; c < data.ik.size(); ++c) {
+        const IkConstraintData& ik = data.ik[c];
+        const IkTarget* rt = targets ? targets->Find((int)c) : nullptr;
+        float mix  = rt ? rt->mix : ik.mix;
+        bool  bend = ik.bendPositive;
+        if (rt && rt->bend != 0) bend = rt->bend > 0;
+        Vec2 target;
+        if (rt && rt->hasPoint) {
+            target = rt->point;
+        } else if (ik.target >= 0 && ik.target < (int)pose.world.size()) {
+            const Affine2& t = pose.world[(size_t)ik.target];
+            target = { t.x, t.y };
+        } else {
+            continue;   // nothing to reach for
+        }
+        mix = std::clamp(mix, 0.f, 1.f);
+        if (mix <= 0.f) continue;
+        if (ApplyIk(data, ik, target, mix, bend, pose)) WorldPass(data, pose, (size_t)ik.bones[0]);
     }
 }
 

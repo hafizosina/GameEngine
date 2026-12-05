@@ -1,8 +1,9 @@
-# Skeletal animation (stage 1: rigid parts)
+# Skeletal animation (stage 1: rigid parts · stage 4: IK and the procedural layer)
 
 Characters are built from textured parts on a bone hierarchy. Bones move, rotate, **scale and
 stretch** (and shear); slots draw region attachments in a draw order; animations key all of it in
-seconds and fire events. Design and later stages: [../design/animation.md](../design/animation.md).
+seconds and fire events. IK constraints (one-bone aim, two-bone with stretch) correct the pose after
+the animation, and a procedural layer lets game code squash / stretch / turn bones on top of it. Design and later stages: [../design/animation.md](../design/animation.md).
 
 Code: `engine/anim/`. Test screen: **Rig Lab** in the UI Lab (`./build/UILab`, screen 17).
 
@@ -54,6 +55,8 @@ for (auto [e, ev] : reg.View<AnimEvents>().each())
 | `Skeleton2D` | `data` (shared `SkeletonData*`), `pose` (local transforms, world matrices, slot state, draw order — sized once by `Skeletons::Init`), `skin`, `tint`, `layer`, `sortOffset`, `visible` |
 | `AnimTracks` | `track[1]`: `animation` (index, -1 = empty), `time` (s), `speed` (≥ 0), `mode`, `paused`, `finished`, `loops` |
 | `AnimEvents` | fixed buffer of 16 `AnimEvent {event, animation, time, intValue, floatValue, stringValue}` + `count`, `dropped`; cleared every frame |
+| `BoneOverrides` | procedural layer, fixed 8 `BoneOverride {bone, scaleX ×, scaleY ×, rotation +}`; `Set`, `SetSquash(bone, s)`, `Remove`, `Clear` — see [IK and the procedural layer](#ik-and-the-procedural-layer) |
+| `SkeletonTargets` | runtime IK targets, fixed 4 `IkTarget {constraint, hasPoint, point (skeleton space), mix, bend}`; `Set(c, point, mix)`, `SetMix`, `SetBend`, `Remove`, `Clear` |
 
 Play modes: `Loop` wraps (events once per pass), `Once` plays once then empties the track (pose returns
 to setup), `Hold` plays once and holds the last frame. `finished` is set by `Once` / `Hold`.
@@ -63,7 +66,7 @@ to setup), `Hold` plays once and holds the last frame. `finished` is set by `Onc
 | System | Phase | Does |
 |---|---|---|
 | `SkeletonAnimSystem` | FrameAnimation | clears `AnimEvents`; per skeleton with `AnimTracks`: setup pose → advance track (events) → sample timelines |
-| `SkeletonWorldSystem` | FrameAnimation, after it | bone world matrices (2×3 affine), one parent-first pass, in skeleton space |
+| `SkeletonWorldSystem` | FrameAnimation, after it | `BoneOverrides` → bone world matrices (2×3 affine, one parent-first pass, skeleton space) → IK constraints (with `SkeletonTargets`) |
 | `SkeletonRenderSystem::Submit` | scene Render | every slot with an attachment → a 4-vertex mesh in the `RenderQueue` |
 
 Events fire **exactly once** for every key the track passes: a frame covers `[previous, current)`, the
@@ -71,8 +74,8 @@ end of a pass is inclusive, and a long frame that wraps fires the rest of this p
 in between (at most 8 per update) and the start of the next. Sampling is a pure function of the track
 time, so any `dt` gives the same pose.
 
-Nothing allocates per frame: pose buffers are sized at spawn, `AnimEvents` is fixed, and the
-`RenderQueue` reuses its command list and mesh arena.
+Nothing allocates per frame: pose buffers are sized at spawn, `AnimEvents`, `BoneOverrides` and
+`SkeletonTargets` are fixed, and the `RenderQueue` reuses its command list and mesh arena.
 
 ### Rendering
 
@@ -139,6 +142,7 @@ Our own, format-neutral (an importer for an editor's format would load into the 
 | `slots[]` | `name`, `bone`, `attachment` (setup attachment name, none = empty), `color` (`#RRGGBB[AA]`). Array order = setup draw order, first = back. |
 | `skins[]` | `name` (`default` if absent; the default skin is always index 0), `attachments`: slot name → attachment name → attachment |
 | attachment | `type` (`region`, the only one in stage 1), `texture` (asset ID), `src` `[x, y, w, h]` px (whole texture), `x`, `y`, `rotation`, `scaleX`, `scaleY`, `width`, `height` (src size), `pivot` `[px, py]` 0..1 (`[0.5, 0.5]`: the point placed at x, y), `color` |
+| `ik[]` | IK constraints — see [IK JSON](#ik-json) |
 | `events` | name → `{int, float, string}` defaults |
 | `animations` | name → `duration` (last key if longer), `bones`, `slots`, `drawOrder`, `events` |
 
@@ -182,6 +186,109 @@ The math matches the established 2D skeletal runtimes, so an importer keeps the 
 
 ---
 
+## IK and the procedural layer
+
+### Order inside a frame
+
+```
+SkeletonAnimSystem   sample: setup pose + animation           → pose.local
+SkeletonWorldSystem  1. procedural layer: local × BoneOverrides → pose.applied
+                     2. world pass, parent-first               → pose.world
+                     3. IK constraints in SkeletonData::ik order: each rewrites its bones in
+                        pose.applied (rotation; scale for stretch) and recomputes the world of every
+                        bone from its first bone on, so children (the hand under the forearm) and
+                        later constraints see the corrected pose
+SkeletonRenderSystem render from pose.world
+```
+
+`pose.local` is never touched after sampling, so overrides and IK do not accumulate: writing the same
+`BoneOverrides` every frame gives the same pose, and a skeleton without `AnimTracks` stays stable.
+Game code writes `BoneOverrides` / `SkeletonTargets` **before** `SkeletonWorldSystem` runs (in
+`FrameInput`, or anywhere earlier in the frame).
+
+### IK JSON
+
+```json
+"ik": [
+  { "name": "reach", "bones": ["upperArm", "forearm"], "target": "aimBone",
+    "bendPositive": false, "mix": 1, "stretch": true, "uniform": false, "maxStretch": 2, "order": 0 },
+  { "name": "look", "bones": ["head"], "target": "lookAt" }
+]
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | required | unique; `SkeletonData::FindIk(name)` gives the index `SkeletonTargets` uses |
+| `bones` | required | `[A]` = one-bone aim, `[A, B]` = two-bone; B must be a **direct child** of A and have a `length` (its tip is what reaches the target) |
+| `target` | none | a bone whose world origin is the target. None = runtime target only (the constraint does nothing until `SkeletonTargets` gives it a point). Must not be A or below A (it would chase itself). |
+| `bendPositive` | `true` | two-bone: which way the elbow / knee bends. Positive = B turned clockwise on screen from the straight chain, measured in A's parent space, so a mirrored character mirrors it. |
+| `mix` | `1` | 0..1: rotation and scale blend from the animated pose (0) to the solved one (1) |
+| `stretch` | `false` | out of reach: A scales along its X axis (the whole straight chain lengthens) until B's tip reaches the target. One-bone: A scales so its tip (`length`) reaches. |
+| `compress` | `false` | one-bone only: a target closer than the tip shrinks A along X |
+| `uniform` | `false` | stretch / compress scale Y by the same factor (keeps proportions) |
+| `maxStretch` | `0` | cap on the stretch factor (e.g. `1.5`); 0 = no cap |
+| `order` | file position | constraints run sorted by it. Put a constraint whose target is moved by another one after it. |
+
+Behaviour: reachable → B's tip lands exactly on the target. Out of reach without `stretch` → the chain
+points straight at the target. Too close (inside |A − B|) → folded, pointing at it. The solve runs in
+A's parent space, so it stays exact under a mirrored (`scale.x = -1`), rotated or non-uniformly scaled
+parent; a non-uniform scale or shear on **A itself** is solved numerically (bisection, ~1e-2 units).
+IK assumes `normal` inheritance on A and B; other modes load with a warning.
+
+Validation (rejects the skeleton): missing / duplicate name, 0 or > 2 bones, unknown bones, B not a
+direct child of A, B without `length`, unknown target bone, target that is A or below A, negative
+`maxStretch`, non-boolean flags. Warnings: `mix` clamped to 0..1, `compress` on a two-bone constraint
+(ignored), stretch on a one-bone constraint without `length`, non-`normal` inheritance.
+
+### Runtime targets
+
+```cpp
+// Setup: resolve once.
+m_AimIk = rig->FindIk("reach");
+reg.Emplace<SkeletonTargets>(e);
+
+// Every frame, before SkeletonWorldSystem: point the arm at the aim direction (world point in,
+// skeleton space stored — the root's mirror / rotation / scale are undone).
+const Affine2 root = Skeletons::RootMatrix(transform, nullptr, 1.f);
+auto& t = reg.Get<SkeletonTargets>(e);
+t.Set(m_AimIk, Skeletons::WorldToSkeleton(root, transform.position + aimDir * reach), 1.f);
+t.SetBend(m_LegIk, facingLeft);              // optional: override bendPositive
+t.SetMix(m_LegIk, grounded ? 1.f : 0.f);     // plant a foot only when grounded (data target kept)
+t.Remove(m_AimIk);                           // back to the data (target bone / mix / bend)
+```
+
+An `IkTarget` replaces the data's target point (when `hasPoint`), mix, and bend (when `bend != 0`).
+Fixed buffer of 4; `dropped` counts entries that did not fit. Use the current `Transform2D` (not the
+interpolated one) for the conversion — the pose is computed once per frame and the interpolated root
+is applied at render.
+
+### Procedural layer (`BoneOverrides`)
+
+Per bone: `scaleX` / `scaleY` multiply the sampled scale, `rotation` is added — after sampling, before
+the world pass and IK. **Volume-preserving squash:** `SetSquash(bone, s)` sets `scaleY = 1 - s`,
+`scaleX = 1 / (1 - s)` (so `scaleX · scaleY = 1`; s > 0 flattens across the bone and widens along it,
+s < 0 stretches; s is capped at 0.9). On a root bone with rotation 0 (X horizontal) that is a landing
+squash; a `noScale` head keeps its shape.
+
+The engine provides the mechanism only; game code decides the amounts (from `game_config.json`):
+
+```cpp
+#include "anim/Spring.hpp"
+// Landing: kick a spring by the impact speed, let it ring out.
+if (justLanded) m_Squash.velocity += impactSpeed * cfg.squashPerSpeed;
+Springs::Step(m_Squash, 0.f, cfg.squashStiffness,
+              Springs::DampingForRatio(cfg.squashStiffness, cfg.squashDampingRatio), dt);
+reg.Get<BoneOverrides>(e).SetSquash(m_RootBone, m_Squash.value);
+// Velocity stretch along the motion: s = -k · speed on a bone aligned with the velocity.
+// Breathing: SetSquash(m_ChestBone, amp * sin(t * rate)).
+```
+
+`SpringFloat {value, velocity}` + `Springs::Step(s, target, stiffness, damping, dt)` (semi-implicit
+Euler, sub-steps ≤ 1/120 s, so a long frame stays stable), `DampingForRatio(k, ratio)` (1 = no
+overshoot, < 1 jiggles), `AtRest(s, target)`.
+
+---
+
 ## Rig Lab
 
 UI Lab screen 17 (`UILAB_SCREEN=16 ./build/UILab` opens on it). Two copies of `rig.stickman`
@@ -189,16 +296,29 @@ UI Lab screen 17 (`UILAB_SCREEN=16 ./build/UILab` opens on it). Two copies of `r
 mirrored, play `reach_land`: a jump, a squash on landing (root `scaleY` 0.7 / `scaleX` 1/0.7, the head
 `noScale`), a forearm stretch (`scaleX` 1 → 1.4), a hand swap to a fist, a torso colour flash, the arm
 moving behind the body (draw order) and `jump` / `land` events. Buttons: Play / Pause, Step (1/60 s),
-Bones. `--selftest` checks the loaded counts, the hand bone's position at t = 0.5 s (59.9, -139.6,
+Bones, IK, Bend, Squash.
+
+Stage 4: the rig has a two-bone IK `reach` (upperArm + forearm, runtime target, `stretch`,
+`maxStretch` 2). Dragging on the stage moves a target (cyan crosshair; pointer → stage space →
+`Skeletons::WorldToSkeleton` per figure) and turns IK on: both hands reach for it while the bodies keep
+animating; out of reach the arms point straight at it and stretch. **Bend** flips the elbow
+(`SkeletonTargets::SetBend`), **IK** toggles the constraint, **Squash** kicks a spring-driven
+`BoneOverrides::SetSquash` on the root (runs even while paused).
+
+`--selftest` checks the loaded counts (incl. 1 ik), the hand bone's position at t = 0.5 s (59.9, -139.6,
 computed by hand from the rig), all 12 parts drawn, `land` firing once per pass, pause, step and the
-bones toggle.
+bones toggle; then, paused: IK on, a pointer drag lands the target at (30, -105) in skeleton space,
+the hand reaches it (< 0.5 units) without stretch, Bend flips the elbow side and the hand stays on,
+a drag to (95, -105) (out of reach) is reached with the arm stretched, IK off restores the arm,
+Squash starts (> 0.1) with area 1.0000 and springs back to rest.
 
 ---
 
 ## Not done yet
 
 - **Importer** for an editor format (Spine JSON 4.2 is the leading candidate; decision pending).
-- **IK** (2-bone, stretch) and the procedural stretch layer (`BoneOverrides`, `preserveVolume` flag).
+- Per-key `preserveVolume` / `minScale` / `maxScale` flags (keyed squash still writes both scales);
+  IK softness; transform / path constraints; IK on bones with non-`normal` inheritance is approximate.
 - **Meshes / skinning / deform** — `region` is the only attachment type.
 - **Mixing**: one track, no crossfade, no additive layers.
 - **Animation controller** (state machine), runtime skin swapping helpers, `point` attachments.

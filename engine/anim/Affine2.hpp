@@ -22,6 +22,16 @@ struct Affine2 {
                  a * o.x + b * o.y + x, c * o.x + d * o.y + y };
     }
 
+    // Inverse (maps back: Inverse().Apply(Apply(p)) == p). A singular matrix (|det| < 1e-12)
+    // returns identity — callers that care check Determinant() first.
+    Affine2 Inverse() const {
+        const float det = Determinant();
+        if (std::fabs(det) < 1e-12f) return {};
+        const float id = 1.f / det;
+        const float ia = d * id, ib = -b * id, ic = -c * id, idd = a * id;
+        return { ia, ib, ic, idd, -(ia * x + ib * y), -(ic * x + idd * y) };
+    }
+
     // Translate · rotate (degrees) · scale — the transform of an entity root (Transform2D).
     static Affine2 FromTRS(Vec2 pos, float rotationDeg, Vec2 scale) {
         const float r = Math2D::DegreesToRad(rotationDeg);
