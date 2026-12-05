@@ -5,6 +5,7 @@
 #include <rlgl.h>
 #include <cmath>
 #include <algorithm>
+#include <utility>
 
 namespace Zhenzhu {
 
@@ -316,6 +317,46 @@ void Renderer2D::DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos,
               std::fabs(src.w) * scale,
               std::fabs(src.h) * scale };
     DrawTexturePro(tex, ToRL(src), ToRL(dst), ToRL(origin), rotation, ToRL(tint));
+}
+
+void Renderer2D::DrawTexturedMesh(TextureHandle h, const MeshVertex* verts, int vertexCount,
+                                  const uint16_t* indices, int indexCount, Color4 tint) {
+    Texture2D t;
+    if (Resolve(h, t)) DrawTexturedMesh(t, verts, vertexCount, indices, indexCount, tint);
+}
+
+void Renderer2D::DrawTexturedMesh(Texture2D tex, const MeshVertex* verts, int vertexCount,
+                                  const uint16_t* indices, int indexCount, Color4 tint) {
+    if (!verts || !indices || indexCount < 3 || tex.width <= 0 || tex.height <= 0) return;
+    const float iw = 1.f / (float)tex.width, ih = 1.f / (float)tex.height;
+    const ::Color c = ToRL(tint);
+
+    // rlgl culls back faces. Front-facing on screen (y down) = negative signed area, so each
+    // triangle is emitted in that winding: flipped (scale.x < 0) or mirrored parts still draw.
+    rlCheckRenderBatchLimit(indexCount);
+    // rlgl 5.0: rlBegin with a new mode resets the draw's texture to the default one, and
+    // rlSetTexture opening a new draw does not set its mode. Texture → mode → texture leaves the
+    // current draw as {RL_TRIANGLES, tex} in every case (and is a no-op when it already is).
+    rlSetTexture(tex.id);
+    rlBegin(RL_TRIANGLES);
+    rlSetTexture(tex.id);
+    rlColor4ub(c.r, c.g, c.b, c.a);
+    for (int i = 0; i + 2 < indexCount; i += 3) {
+        const int i0 = indices[i], i1 = indices[i + 1], i2 = indices[i + 2];
+        if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) continue;
+        const MeshVertex& a = verts[i0];
+        const MeshVertex* b = &verts[i1];
+        const MeshVertex* d = &verts[i2];
+        const float cross = (b->pos.x - a.pos.x) * (d->pos.y - a.pos.y)
+                          - (b->pos.y - a.pos.y) * (d->pos.x - a.pos.x);
+        if (cross > 0.f) std::swap(b, d);
+        for (const MeshVertex* v : { &a, b, d }) {
+            rlTexCoord2f(v->uv.x * iw, v->uv.y * ih);
+            rlVertex2f(v->pos.x, v->pos.y);
+        }
+    }
+    rlEnd();
+    rlSetTexture(0);
 }
 
 void Renderer2D::DrawText(Font font, const std::string& text,

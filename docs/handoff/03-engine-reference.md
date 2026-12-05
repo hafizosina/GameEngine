@@ -16,7 +16,7 @@ static void Quit();
 ```
 Owns every subsystem by value (`Window m_Window; DataManager m_Data; ...`), boots them in the fixed order,
 registers each into `ServiceLocator`, and runs the frame loop. Also owns the debug overlay toggles
-(`m_ShowColliders/m_ShowAssets/m_ShowProfiler`), the `FrameProfiler`, the F1–F5 hotkeys, the Android
+(`m_ShowColliders/m_ShowAssets/m_ShowProfiler/m_ShowBones`), the `FrameProfiler`, the F1–F5 hotkeys, the Android
 3-finger overlay cycle, the Android focus-change pause/resume, and the back-button intercept.
 
 ### `ServiceLocator` — the only global
@@ -438,11 +438,44 @@ void Sort();             void Flush(Renderer2D&);   // sort + draw back to front
 static bool SpriteVisible(const SpriteDraw&, const Rect& view);   // bounding circle vs rect
 ```
 Sort key `DrawSortKey::Make(layer, sortY, textureId, tiebreak, index)`: layer → y → texture → tiebreak →
-submission index (total, NaN-safe). Commands are `{DrawKind, DrawPayload}`; only `Sprite` exists, `Mesh` and
-`TileChunk` are reserved slots. Replaced the unused `SpriteBatch` / `RenderLayer`.
+sub → submission index (total, NaN-safe). Commands are `{DrawKind, DrawPayload}`: `Sprite`, `Mesh`
+(`TileChunk` is a reserved slot). Replaced the unused `SpriteBatch` / `RenderLayer`.
+
+```cpp
+bool SubmitMesh(TextureHandle, const MeshVertex*, uint32_t vcount, const uint16_t* idx, uint32_t icount,
+                Color4 tint, int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub);
+```
+Copies vertices (`MeshVertex {pos, uv}`, uv in texture pixels) and indices into a per-queue arena (cleared
+per pass, never shrunk); culled by vertex bounds. Key `DrawSortKey::MakeGrouped`: texture slot =
+`kGroupSlot` (after sprites at equal y), `sub` orders a group's parts — a skeleton never splits. Drawn by
+`Renderer2D::DrawTexturedMesh(tex, verts, n, indices, m, tint)` (rlgl `RL_TRIANGLES`, each triangle
+emitted front-facing so mirrored parts survive back-face culling). `Stats()` has `meshesDrawn/Culled`.
 
 `Camera2D::GetWorldRect(gameW, gameH)` — visible world rect (bounding box if rotated); used by the queue
 and `TilemapRenderSystem`.
+
+---
+
+## anim/ — skeletal animation (stage 1, rigid parts)
+
+Guide: `docs/guide/animation.md`. No raylib below the render system; skeleton math is headless.
+
+| File | What |
+|---|---|
+| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds) |
+| `AnimCurve.hpp` | linear / stepped / normalised cubic bezier; `AnimCurves::Apply` |
+| `Affine2.hpp` | 2×3 matrix: `Apply`, `*`, `FromTRS` |
+| `SkeletonLoader.hpp/.cpp` | our JSON → `SkeletonData` + validation (`errors` fatal, `warnings`); texture resolver callback |
+| `SkeletonLibrary.hpp/.cpp` | ServiceLocator service: `Get(assetId)` via `ResourceManager::LoadData` + `LoadTexture`, cached (failures too) |
+| `Skeleton2D.hpp` | components `Skeleton2D` (data*, `SkeletonPose` sized once), `AnimTracks` (track[1]), `AnimEvents` (fixed 16) |
+| `Skeleton.hpp/.cpp` | `Skeletons::Init/Play/SetToSetupPose/ApplyAnimation/AdvanceTrack/BoneWorld/UpdateWorld` |
+| `SkeletonSystems.hpp` | `SkeletonAnimSystem`, `SkeletonWorldSystem` (Phase::FrameAnimation) |
+| `SkeletonRenderSystem.hpp` | `SkeletonRenderSystem::Submit(reg, queue, alpha)`; `Skeletons::RootMatrix/SubmitSkeleton/BoneWorldPosition` |
+| `SkeletonDebugDraw.hpp` | bone overlay (F4, Rig Lab) |
+
+World matrices are in skeleton space; the entity `Transform2D` (interpolated) is applied at submit, so
+`scale.x = -1` mirrors. Inherit-mode math follows the established 2D runtimes. Events: `[prev, cur)` per
+update, pass end inclusive, wraps handled (≤ 8 whole passes fired per update).
 
 ---
 

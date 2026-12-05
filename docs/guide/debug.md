@@ -12,6 +12,7 @@ Debug tools are only active in debug builds (`scons`). They compile to no-ops in
 | **F1** | Collider wire overlay — draws every `Collider2D` in screen space |
 | **F2** | Asset status overlay — shows placeholder / missing asset counts |
 | **F3** | Frame profile overlay — shows per-system update times in ms |
+| **F4** | Bone overlay — every `Skeleton2D`: bones, joints, playing animation + time ([animation.md](animation.md)) |
 | **F5** | Hot reload — re-reads all config JSON files without restarting |
 
 ---

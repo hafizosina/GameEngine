@@ -1,6 +1,11 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: not implemented.** Design note, written 2026-12-04, revised the same day (scope narrowed — see "Order and size"): characters use
+> **Status: stage 1 done (2026-12-05)** — skeleton core with rigid parts, our JSON format, events,
+> mesh draw path, F4 overlay, Rig Lab; see [../guide/animation.md](../guide/animation.md). Stages 2–7
+> and the importer are not implemented. Deviation: poses are per-instance buffers in `Skeleton2D`
+> (sized at spawn), not a `SkeletonPosePool` in `World`.
+>
+> Design note, written 2026-12-04, revised the same day (scope narrowed — see "Order and size"): characters use
 > **2D skeletal animation with stretching and scaling**. Sprite-sheet clips stay, but only for effects
 > and small props. Tracked in docket (project GameEngine, item "2D animation system").
 

@@ -1,0 +1,194 @@
+#pragma once
+#include "anim/AnimCurve.hpp"
+#include "resources/Handle.hpp"
+#include "utils/Math2D.hpp"
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace Zhenzhu {
+
+// ── SkeletonData ──────────────────────────────────────────────────────────────────────────────
+// A skeleton definition: bones, slots, attachments, skins, events and animations. Immutable and
+// shared: loaded once per asset ID (SkeletonLibrary) and pointed at by every Skeleton2D using it.
+//
+// Format-neutral: this is the engine's internal model, not a file format. Our JSON
+// (docs/guide/animation.md) loads into it; a later importer (e.g. Spine JSON) would too.
+// Every name is resolved to an index at load — nothing looks up a string per frame.
+//
+// Space: engine space — y down, angles in degrees growing clockwise on screen, key times in
+// SECONDS. Bones are stored parent-first, so world transforms are one linear pass.
+
+// Local transform of a bone (setup pose, or the animated pose).
+struct BoneTransform {
+    float x = 0.f, y = 0.f;            // position in the parent bone's space
+    float rotation = 0.f;              // degrees
+    float scaleX = 1.f, scaleY = 1.f;  // X = along the bone (stretch), Y = across it
+    float shearX = 0.f, shearY = 0.f;  // degrees
+};
+
+// What a bone takes from its parent's world transform.
+enum class BoneInherit : uint8_t {
+    Normal,               // everything: translation, rotation, scale, shear, reflection
+    OnlyTranslation,      // position only; own rotation / scale are world values
+    NoRotation,           // parent's scale (and shear-free part), not its rotation or reflection
+    NoScale,              // parent's rotation (and reflection), not its scale or shear
+    NoScaleOrReflection,  // parent's rotation only
+};
+
+struct BoneData {
+    std::string   name;
+    int16_t       parent  = -1;        // index into bones (always < own index), -1 = root
+    float         length  = 0.f;       // for the debug overlay and future IK; not a transform
+    BoneTransform setup;
+    BoneInherit   inherit = BoneInherit::Normal;
+};
+
+// A draw-order position on a bone. Slot index order = setup draw order (first = back).
+struct SlotData {
+    std::string name;
+    uint16_t    bone       = 0;
+    int16_t     attachment = -1;                    // setup attachment: index into attachmentNames, -1 = none
+    Color4      color      = { 255, 255, 255, 255 };
+};
+
+// One textured quad, rigid on its slot's bone. Drawn as a 4-vertex mesh, so shear and non-uniform
+// scale of the bone draw correctly.
+struct RegionAttachment {
+    std::string   name;                 // attachment name (as keyed in the skin)
+    TextureHandle texture;
+    Rect          src;                  // texture pixels
+    float         x = 0.f, y = 0.f;     // pivot position in bone space
+    float         rotation = 0.f;       // degrees, in bone space
+    float         scaleX = 1.f, scaleY = 1.f;
+    float         width = 0.f, height = 0.f;   // drawn size before scale (defaults to src size)
+    Vec2          pivot = { 0.5f, 0.5f };      // 0..1 inside the rect: the point placed at (x, y)
+    Color4        color = { 255, 255, 255, 255 };
+    // Derived at load: corners in bone space and their texture-pixel UVs, in the order
+    // top-left, top-right, bottom-right, bottom-left (of the src rect).
+    Vec2          corners[4] = {};
+    Vec2          uvs[4]     = {};
+};
+
+// A set of attachments per slot. perSlot[slot] maps attachment name index → attachment index.
+// Lookups are a short scan of ints (a slot holds a handful of attachments).
+struct SkinData {
+    struct Entry { uint16_t name; uint16_t attachment; };
+    std::string                     name;
+    std::vector<std::vector<Entry>> perSlot;   // size = slot count
+
+    int Find(uint16_t slot, int nameIndex) const {
+        if (nameIndex < 0 || slot >= perSlot.size()) return -1;
+        for (const Entry& e : perSlot[slot])
+            if (e.name == nameIndex) return e.attachment;
+        return -1;
+    }
+};
+
+// Defaults for an event; keys may override the values.
+struct EventData {
+    std::string name;
+    int         intValue   = 0;
+    float       floatValue = 0.f;
+    std::string stringValue;
+};
+
+// ── Animation timelines ───────────────────────────────────────────────────────────────────────
+// Keys in seconds, strictly increasing. curves[i] shapes the move from key i to key i + 1.
+// Before the first key a timeline does nothing (setup pose); after the last key it holds it.
+
+enum class BoneTimelineType : uint8_t {
+    Rotate,      // value[0]: degrees ADDED to the setup rotation
+    Translate,   // value[0..1]: x, y ADDED to the setup position
+    Scale,       // value[0..1]: x, y MULTIPLYING the setup scale
+    Shear,       // value[0..1]: x, y degrees ADDED to the setup shear
+};
+
+struct BoneTimeline {
+    BoneTimelineType       type = BoneTimelineType::Rotate;
+    uint16_t               bone = 0;
+    std::vector<float>     times;
+    std::vector<float>     values;    // 2 per key (rotate uses the first)
+    std::vector<AnimCurve> curves;
+};
+
+struct SlotAttachmentTimeline {   // always stepped
+    uint16_t             slot = 0;
+    std::vector<float>   times;
+    std::vector<int16_t> names;    // attachment name index, -1 = hide
+};
+
+struct SlotColorTimeline {
+    uint16_t               slot = 0;
+    std::vector<float>     times;
+    std::vector<float>     rgba;   // 4 per key, 0..1 (replaces the setup colour)
+    std::vector<AnimCurve> curves;
+};
+
+struct DrawOrderKey {              // stepped
+    float                 time = 0.f;
+    std::vector<uint16_t> order;   // slot indices back to front; empty = setup order
+};
+
+struct EventKey {
+    float       time       = 0.f;
+    uint16_t    event      = 0;    // index into SkeletonData::events
+    int         intValue   = 0;
+    float       floatValue = 0.f;
+    std::string stringValue;
+};
+
+struct AnimationData {
+    std::string                         name;
+    float                               duration = 0.f;   // seconds (last key, or the file's "duration" if longer)
+    std::vector<BoneTimeline>           bones;
+    std::vector<SlotAttachmentTimeline> attachments;
+    std::vector<SlotColorTimeline>      colors;
+    std::vector<DrawOrderKey>           drawOrder;
+    std::vector<EventKey>               events;           // sorted by time
+};
+
+struct SkeletonData {
+    std::string                   name;             // asset ID it was loaded from
+    std::vector<BoneData>         bones;            // parent-first
+    std::vector<SlotData>         slots;            // setup draw order
+    std::vector<std::string>      attachmentNames;  // interned; slots and keys refer by index
+    std::vector<RegionAttachment> attachments;
+    std::vector<SkinData>         skins;            // [0] = "default"
+    std::vector<EventData>        events;
+    std::vector<AnimationData>    animations;
+
+    // Name → index (-1 if absent). Load-time / setup-time helpers: resolve once, keep the index.
+    int FindBone(std::string_view n)      const { return Find(bones, n); }
+    int FindSlot(std::string_view n)      const { return Find(slots, n); }
+    int FindAnimation(std::string_view n) const { return Find(animations, n); }
+    int FindSkin(std::string_view n)      const { return Find(skins, n); }
+    int FindEvent(std::string_view n)     const { return Find(events, n); }
+    int FindAttachmentName(std::string_view n) const {
+        for (size_t i = 0; i < attachmentNames.size(); ++i)
+            if (attachmentNames[i] == n) return (int)i;
+        return -1;
+    }
+
+    // Attachment drawn for (slot, attachment name index) with `skin`; falls back to the default
+    // skin, like the established runtimes. -1 = nothing to draw.
+    int ResolveAttachment(int skin, uint16_t slot, int nameIndex) const {
+        if (nameIndex < 0 || skins.empty()) return -1;
+        if (skin > 0 && skin < (int)skins.size()) {
+            int a = skins[(size_t)skin].Find(slot, nameIndex);
+            if (a >= 0) return a;
+        }
+        return skins[0].Find(slot, nameIndex);
+    }
+
+private:
+    template<typename V>
+    static int Find(const V& v, std::string_view n) {
+        for (size_t i = 0; i < v.size(); ++i)
+            if (v[i].name == n) return (int)i;
+        return -1;
+    }
+};
+
+} // namespace Zhenzhu

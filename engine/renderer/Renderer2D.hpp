@@ -2,12 +2,20 @@
 #include "utils/Math2D.hpp"
 #include "resources/Handle.hpp"
 #include <raylib.h>
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace Zhenzhu {
 
 class ResourceManager;
+
+// One vertex of a textured mesh: position in the current drawing space, uv in TEXTURE PIXELS
+// (normalised at draw time against the texture actually bound, so a fallback still maps).
+struct MeshVertex {
+    Vec2 pos;
+    Vec2 uv;
+};
 
 class Renderer2D {
 public:
@@ -62,7 +70,10 @@ public:
 
     // Per-frame counters (reset in Begin); RenderQueue::Flush adds to them. Shown by the F3
     // profiler overlay.
-    struct FrameStats { int spritesDrawn = 0; int spritesCulled = 0; };
+    struct FrameStats {
+        int spritesDrawn = 0; int spritesCulled = 0;
+        int meshesDrawn  = 0; int meshesCulled  = 0;   // RenderQueue mesh commands (skeleton parts)
+    };
     FrameStats&       Stats()       { return m_Stats; }
     const FrameStats& Stats() const { return m_Stats; }
 
@@ -82,6 +93,11 @@ public:
                           Color4 tint = {255, 255, 255, 255});
     void DrawSpriteEx(TextureHandle tex, Rect src, Vec2 pos, Vec2 origin,
                       float rotation, float scale, Color4 tint = {255, 255, 255, 255});
+    // Textured triangles (skeleton parts; later skinned meshes). `indices` index `verts`, three
+    // per triangle; any winding (each triangle is emitted front-facing). One tint for the mesh.
+    void DrawTexturedMesh(TextureHandle tex, const MeshVertex* verts, int vertexCount,
+                          const uint16_t* indices, int indexCount,
+                          Color4 tint = {255, 255, 255, 255});
 
     // ── Sprites by raylib texture (renderer layer: render targets, the handle overloads) ──────
     void DrawSprite(Texture2D tex, Vec2 pos,
@@ -110,6 +126,9 @@ public:
     void DrawSpriteEx(Texture2D tex, Rect src, Vec2 pos, Vec2 origin,
                       float rotation, float scale,
                       Color4 tint = {255, 255, 255, 255});
+    void DrawTexturedMesh(Texture2D tex, const MeshVertex* verts, int vertexCount,
+                          const uint16_t* indices, int indexCount,
+                          Color4 tint = {255, 255, 255, 255});
 
     // Text
     void DrawText(Font font, const std::string& text,

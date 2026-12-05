@@ -32,6 +32,7 @@ How to use the engine that exists today. One file per subsystem.
 | [physics](guide/physics.md) | Box2D bodies, SolidObject, Sensor |
 | [events](guide/events.md) | EventBus, async loading, object pools |
 | [tilemap](guide/tilemap.md) | Layers, terrain, autotiling, walkability, tile promotion |
+| [animation](guide/animation.md) | Skeletal animation (stage 1): JSON format, components, systems, Rig Lab |
 | [debug](guide/debug.md) | F1–F5 overlays, profiler |
 | [utils](guide/utils.md) | Math2D, Serializer, UUID |
 | [android](guide/android.md) | Android build, touch input, platform-safe code |
@@ -50,7 +51,7 @@ Design notes for work that has not been implemented. Each states its status at t
 |---|---|
 | [pathfinding](design/pathfinding.md) | Tile A\* with per-agent costs, frame budget, later LOD nav graphs and view modes |
 | [world-simulation](design/world-simulation.md) | Hybrid tilemap/ECS: tile promotion, terrain prototypes, destructible terrain |
-| [animation](design/animation.md) | 2D skeletal animation with stretch/scale, meshes, IK, blending, controller; sprite clips for FX |
+| [animation](design/animation.md) | 2D skeletal animation with stretch/scale, meshes, IK, blending, controller; sprite clips for FX (stage 1 built) |
 | [physics-combat](design/physics-combat.md) | Box2D v3 world per scene, fixed timestep, polled contacts, layers from JSON, hitbox/hurtbox combat |
 | [world](design/world.md) | `World`: registry + physics + pools + phased system schedule (fixed / per-frame); scenes own one |
 | [performance](design/performance.md) | Spatial hash broadphase, cache ordering, tuple system scheduler, tilemap GPU path, Tiled import |

@@ -9,6 +9,8 @@
         {"id": "tex.fill.brick", "type": "TEXTURE", "real": "assets/textures/tile_brick.png", "placeholder": "", "filter": "bilinear"},
         {"id": "tex.fill.pill_h", "type": "TEXTURE", "real": "assets/textures/pill_h.png", "placeholder": "", "filter": "bilinear"},
         {"id": "tex.fill.pill_v", "type": "TEXTURE", "real": "assets/textures/pill_v.png", "placeholder": "", "filter": "bilinear"},
-        {"id": "tex.icon.coin", "type": "TEXTURE", "real": "assets/textures/coin.png", "placeholder": "", "filter": "bilinear"}
+        {"id": "tex.icon.coin", "type": "TEXTURE", "real": "assets/textures/coin.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.rig.parts", "type": "TEXTURE", "real": "assets/textures/rig_parts.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "rig.stickman", "type": "DATA", "real": "config/rig/stickman.json", "placeholder": ""}
     ]
 }

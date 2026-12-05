@@ -13,8 +13,11 @@ void RenderQueue::Begin(Rect view) {
 void RenderQueue::Begin() {
     m_Commands.clear();
     m_Order.clear();
+    m_MeshVertices.clear();
+    m_MeshIndices.clear();
     m_HasView = false;
     m_Culled  = 0;
+    m_MeshesCulled = 0;
 }
 
 bool RenderQueue::SpriteVisible(const SpriteDraw& s, const Rect& view) {
@@ -44,6 +47,39 @@ bool RenderQueue::SubmitSprite(const SpriteDraw& sprite, int16_t layer, float so
     return true;
 }
 
+bool RenderQueue::SubmitMesh(TextureHandle texture, const MeshVertex* verts, uint32_t vertexCount,
+                             const uint16_t* indices, uint32_t indexCount, Color4 tint,
+                             int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub) {
+    if (!verts || !indices || vertexCount == 0 || indexCount < 3) return false;
+    if (m_HasView) {
+        float x0 = verts[0].pos.x, x1 = x0, y0 = verts[0].pos.y, y1 = y0;
+        for (uint32_t i = 1; i < vertexCount; ++i) {
+            x0 = std::min(x0, verts[i].pos.x); x1 = std::max(x1, verts[i].pos.x);
+            y0 = std::min(y0, verts[i].pos.y); y1 = std::max(y1, verts[i].pos.y);
+        }
+        if (x1 < m_View.x || x0 > m_View.x + m_View.w || y1 < m_View.y || y0 > m_View.y + m_View.h) {
+            ++m_Culled;
+            ++m_MeshesCulled;
+            return false;
+        }
+    }
+    const uint32_t index = (uint32_t)m_Commands.size();
+    DrawCommand cmd;
+    cmd.kind = DrawKind::Mesh;
+    MeshDraw& m   = cmd.payload.mesh;
+    m.texture     = texture;
+    m.firstVertex = (uint32_t)m_MeshVertices.size();
+    m.vertexCount = vertexCount;
+    m.firstIndex  = (uint32_t)m_MeshIndices.size();
+    m.indexCount  = indexCount;
+    m.tint        = tint;
+    m_MeshVertices.insert(m_MeshVertices.end(), verts, verts + vertexCount);
+    m_MeshIndices.insert(m_MeshIndices.end(), indices, indices + indexCount);
+    m_Commands.push_back(cmd);
+    m_Order.push_back(DrawSortKey::MakeGrouped(layer, sortY, tiebreak, sub, index));
+    return true;
+}
+
 void RenderQueue::Sort() {
     std::sort(m_Order.begin(), m_Order.end());
 }
@@ -59,17 +95,29 @@ void RenderQueue::Draw(const DrawCommand& cmd, Renderer2D& renderer) const {
             renderer.DrawSpriteEx(s.texture, src, s.pos, s.origin, s.rotation, s.scale, s.tint);
             break;
         }
+        case DrawKind::Mesh: {
+            const MeshDraw& m = cmd.payload.mesh;
+            renderer.DrawTexturedMesh(m.texture, &m_MeshVertices[m.firstVertex], (int)m.vertexCount,
+                                      &m_MeshIndices[m.firstIndex], (int)m.indexCount, m.tint);
+            break;
+        }
     }
 }
 
 void RenderQueue::Flush(Renderer2D& renderer) {
     Sort();
-    for (const DrawSortKey& k : m_Order)
-        Draw(m_Commands[k.index], renderer);
+    int meshes = 0;
+    for (const DrawSortKey& k : m_Order) {
+        const DrawCommand& cmd = m_Commands[k.index];
+        if (cmd.kind == DrawKind::Mesh) ++meshes;
+        Draw(cmd, renderer);
+    }
 
     auto& stats = renderer.Stats();
-    stats.spritesDrawn  += (int)m_Order.size();
-    stats.spritesCulled += m_Culled;
+    stats.spritesDrawn  += (int)m_Order.size() - meshes;
+    stats.spritesCulled += m_Culled - m_MeshesCulled;
+    stats.meshesDrawn   += meshes;
+    stats.meshesCulled  += m_MeshesCulled;
     Begin();
 }
 
