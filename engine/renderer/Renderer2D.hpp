@@ -93,6 +93,11 @@ public:
                           Color4 tint = {255, 255, 255, 255});
     void DrawSpriteEx(TextureHandle tex, Rect src, Vec2 pos, Vec2 origin,
                       float rotation, float scale, Color4 tint = {255, 255, 255, 255});
+    // Same quad as DrawSpriteEx, but every texel is `colour.rgb` with alpha texel.a × colour.a:
+    // the sprite's silhouette. Drawn over the sprite it mixes it towards the colour (hit flash).
+    // Uses a small built-in shader (loaded on first use), so each call breaks the sprite batch.
+    void DrawSpriteSilhouette(TextureHandle tex, Rect src, Vec2 pos, Vec2 origin,
+                              float rotation, float scale, Color4 colour);
     // Textured triangles (skeleton parts; later skinned meshes). `indices` index `verts`, three
     // per triangle; any winding (each triangle is emitted front-facing). One tint for the mesh.
     void DrawTexturedMesh(TextureHandle tex, const MeshVertex* verts, int vertexCount,
@@ -161,6 +166,8 @@ private:
     Color4          m_ClearColor{20, 20, 25, 255};
     FrameStats      m_Stats;
     RenderTexture2D m_RenderTex  = {};
+    Shader          m_Silhouette = {};       // DrawSpriteSilhouette; id 0 = not loaded yet
+    bool            m_SilhouetteTried = false;
     int             m_GameW      = 1280;
     int             m_GameH      = 720;
     float           m_OffsetX    = 0.f;

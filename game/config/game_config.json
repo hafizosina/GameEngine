@@ -64,6 +64,19 @@
         "player": { "invulnerability": 0.6 },
         "slime":  { "invulnerability": 0.0 }
     },
+    "feedback": {
+        "enabled": true,
+        "hitFlash": {
+            "colour": { "r": 255, "g": 255, "b": 255, "a": 230 },
+            "duration": 0.1,
+            "holdHitStop": true
+        },
+        "blink": { "period": 0.1, "hiddenAlpha": 0.25 },
+        "shake": {
+            "playerHurt": 0.55, "meleeHit": 0.2,
+            "decay": 1.6, "maxOffset": 14.0, "frequency": 22.0, "seed": 7
+        }
+    },
     "physics": {
         "pixelsPerMetre": 64.0,
         "subSteps": 4,

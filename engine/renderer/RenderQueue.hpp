@@ -47,6 +47,9 @@ struct SpriteDraw {
     Color4    tint;
     bool      flipX;
     bool      flipY;
+    // Hit flash (effects): after the sprite, its silhouette is drawn in flash.rgb with opacity
+    // flash.a (Renderer2D::DrawSpriteSilhouette). a = 0: no second draw.
+    Color4    flash = {0, 0, 0, 0};
 };
 
 // Room for later kinds: add a payload struct, a union member and a DrawKind value, then a case in

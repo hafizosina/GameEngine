@@ -10,6 +10,7 @@ public:
     void Init(Vec2 target, Vec2 offset, float zoom = 1.0f) {
         m_Cam.target   = {target.x, target.y};
         m_BaseOffset   = {offset.x, offset.y};
+        m_Shake        = {};
         m_Cam.offset   = m_BaseOffset;
         m_Cam.rotation = 0.0f;
         m_Cam.zoom     = zoom;
@@ -21,30 +22,20 @@ public:
         m_Cam.target.y = Math2D::Lerp(m_Cam.target.y, worldPos.y, lerpSpeed * dt);
     }
 
-    void Shake(float intensity, float duration) {
-        m_ShakeIntensity = intensity;
-        m_ShakeDuration  = duration;
-        m_ShakeTimer     = duration;
+    // Screen shake: a render offset (game-space px) added to the camera's offset. The follow
+    // target is not moved, so following and aiming are unaffected. The value comes from a
+    // CameraShake component (EffectsSystem) — Effects::ShakeOffset — set once per frame.
+    void SetShakeOffset(Vec2 shake) {
+        m_Shake      = {shake.x, shake.y};
+        m_Cam.offset = {m_BaseOffset.x + m_Shake.x, m_BaseOffset.y + m_Shake.y};
     }
-
-    // Call every frame (handles shake decay)
-    void Update(float dt) {
-        if (m_ShakeTimer > 0.0f) {
-            m_ShakeTimer -= dt;
-            float t  = m_ShakeTimer / m_ShakeDuration;
-            float ox = Math2D::Random(-m_ShakeIntensity, m_ShakeIntensity) * t;
-            float oy = Math2D::Random(-m_ShakeIntensity, m_ShakeIntensity) * t;
-            m_Cam.offset = {m_BaseOffset.x + ox, m_BaseOffset.y + oy};
-        } else {
-            m_Cam.offset = m_BaseOffset;
-        }
-    }
+    Vec2 GetShakeOffset() const { return {m_Shake.x, m_Shake.y}; }
 
     void SetZoom(float z)       { m_Cam.zoom = z; }
     void SetRotation(float deg) { m_Cam.rotation = deg; }
     void SetOffset(Vec2 offset) {
         m_BaseOffset   = {offset.x, offset.y};
-        m_Cam.offset   = m_BaseOffset;
+        m_Cam.offset   = {m_BaseOffset.x + m_Shake.x, m_BaseOffset.y + m_Shake.y};
     }
     void SetTarget(Vec2 target) { m_Cam.target = {target.x, target.y}; }
 
@@ -81,9 +72,7 @@ public:
 private:
     ::Camera2D m_Cam{};
     Vector2    m_BaseOffset{};
-    float      m_ShakeIntensity = 0.0f;
-    float      m_ShakeDuration  = 0.0f;
-    float      m_ShakeTimer     = 0.0f;
+    Vector2    m_Shake{};
 };
 
 } // namespace Zhenzhu

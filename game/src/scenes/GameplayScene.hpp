@@ -35,7 +35,8 @@ private:
     TilemapRenderSystem             m_TilemapRenderSystem;
     UICanvas                        m_Hud;   // touch controls (Android)
 
-    entt::entity m_Player = entt::null;
+    entt::entity m_Player    = entt::null;
+    entt::entity m_CameraRig = entt::null;   // CameraShake (combat feedback)
 };
 
 } // namespace Zhenzhu
