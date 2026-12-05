@@ -1,9 +1,17 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: stage 1 done (2026-12-05)** — skeleton core with rigid parts, our JSON format, events,
-> mesh draw path, F4 overlay, Rig Lab; see [../guide/animation.md](../guide/animation.md). Stages 2–7
-> and the importer are not implemented. Deviation: poses are per-instance buffers in `Skeleton2D`
-> (sized at spawn), not a `SkeletonPosePool` in `World`.
+> **Status: stages 1 and 4 done (2026-12-05)** — stage 1: skeleton core with rigid parts, our JSON
+> format, events, mesh draw path, F4 overlay, Rig Lab. Stage 4: 1- and 2-bone IK constraints from JSON
+> (bendPositive, mix, stretch, compress, uniform, maxStretch) with runtime targets (`SkeletonTargets`),
+> and the procedural layer (`BoneOverrides`: per-bone scale / rotation, volume-preserving squash) plus a
+> damped-spring helper. See [../guide/animation.md](../guide/animation.md). Stages 2, 3, 5–7 and the
+> importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
+> spawn), not a `SkeletonPosePool` in `World`; there is no separate `IKSystem` / `BoneOverrideSystem` —
+> `SkeletonWorldSystem` runs procedural layer → world pass → IK in one call (same order as designed);
+> look-at is a one-bone IK constraint with a runtime target, and velocity stretch / impact squash /
+> breathing are game code driving `BoneOverrides` (the engine has no per-effect presets or config keys).
+> The per-bone `preserveVolume` / `minScale` / `maxScale` keyframe flags were not added (`BoneOverrides::Squash`
+> covers the procedural case; keyed squash still writes both scales).
 >
 > Design note, written 2026-12-04, revised the same day (scope narrowed — see "Order and size"): characters use
 > **2D skeletal animation with stretching and scaling**. Sprite-sheet clips stay, but only for effects
@@ -138,7 +146,7 @@ landing, from JSON, on Linux and the phone.
 - Deform timelines (per-vertex offsets, keyed) for facial expressions and cloth.
 - Overlay shows mesh wireframes and weights.
 
-## Stage 4 — IK and the procedural stretch layer
+## Stage 4 — IK and the procedural stretch layer  (done 2026-12-05, see status)
 
 - 2-bone IK with `bendPositive`, `mix`, `stretch`, `compress`, `uniform`, `maxStretch`.
 - `BoneOverrides`: look-at (head / gun follows a target), velocity stretch, impact squash, breathing,
