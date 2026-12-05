@@ -2,6 +2,7 @@
 #include "ServiceLocator.hpp"
 #include "utils/Logger.hpp"
 #include "renderer/DebugDraw2D.hpp"
+#include "anim/SkeletonDebugDraw.hpp"
 #include "input/Keyboard.hpp"
 #include "scene/Scene.hpp"
 #include <raylib.h>
@@ -33,6 +34,7 @@ void Application::Init(const std::string& gameRoot) {
     m_AssetTracker.Init(&m_Data.assets);
     m_AssetTracker.Report();
     m_Resources.Init(&m_AssetTracker, &m_Async);
+    m_Skeletons.SetResources(&m_Resources);
 
     // ── Phase 3 ──────────────────────────────────────
     m_Input.Init(&m_Data.keybinds);
@@ -54,6 +56,7 @@ void Application::Init(const std::string& gameRoot) {
     ServiceLocator::Register(&m_Async);
     ServiceLocator::Register(&m_AssetTracker);
     ServiceLocator::Register(&m_Resources);
+    ServiceLocator::Register(&m_Skeletons);
     ServiceLocator::Register(&m_Input);
     ServiceLocator::Register(&m_Renderer);
     ServiceLocator::Register(&m_Audio);
@@ -131,6 +134,7 @@ void Application::Shutdown() {
     m_Input.Shutdown();
     m_Audio.Shutdown();
     m_UI.Shutdown();
+    m_Skeletons.Clear();
     m_Resources.Clear();
     m_Renderer.Shutdown();
     m_Async.Shutdown();
@@ -158,10 +162,11 @@ void Application::ProcessInput() {
 
 #ifdef ENGINE_DEBUG
 #ifndef PLATFORM_ANDROID
-    // Desktop: F1/F2/F3 toggle each overlay, F5 hot-reloads config.
+    // Desktop: F1/F2/F3/F4 toggle each overlay, F5 hot-reloads config.
     if (Keyboard::IsPressed(KEY_F1)) m_ShowColliders = !m_ShowColliders;
     if (Keyboard::IsPressed(KEY_F2)) m_ShowAssets    = !m_ShowAssets;
     if (Keyboard::IsPressed(KEY_F3)) m_ShowProfiler  = !m_ShowProfiler;
+    if (Keyboard::IsPressed(KEY_F4)) m_ShowBones     = !m_ShowBones;
     if (Keyboard::IsPressed(KEY_F5)) {
         m_Data.Reload("config/settings.json");
         m_Data.Reload("config/ui_theme.json");
@@ -228,6 +233,11 @@ void Application::Render() {
             Scene* top = m_SceneManager.Top();
             Registry* reg = top ? top->GetRegistry() : nullptr;
             if (reg) DebugDraw2D::DrawColliders(m_Renderer, *reg);
+        }
+        if (m_ShowBones) {
+            Scene* top = m_SceneManager.Top();
+            Registry* reg = top ? top->GetRegistry() : nullptr;
+            if (reg) SkeletonDebugDraw::DrawAll(m_Renderer, *reg, m_Timer.GetAlpha());
         }
         if (m_ShowAssets)   DebugDraw2D::DrawAssetStatus(m_Renderer, m_AssetTracker);
         if (m_ShowProfiler) DebugDraw2D::DrawFrameProfile(m_Renderer, m_Profiler);

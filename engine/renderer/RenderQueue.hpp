@@ -9,8 +9,8 @@
 namespace Zhenzhu {
 
 // ── Render queue ──────────────────────────────────────────────────────────────────────────────
-// One sorted list of world-space draw commands for a pass. Producers (RenderSystem2D today;
-// skeletons and tile chunks later) Submit commands; the queue culls each against the camera's
+// One sorted list of world-space draw commands for a pass. Producers (RenderSystem2D, SkeletonRenderSystem;
+// tile chunks later) Submit commands; the queue culls each against the camera's
 // visible world rect, sorts them, and Flush draws them back to front.
 //
 //   queue.Begin(camera.GetWorldRect(gameW, gameH));   // clears, keeps capacity
@@ -19,13 +19,16 @@ namespace Zhenzhu {
 //
 // Order (back to front): layer → y (+ sortOffset; larger y in front, top-down) → texture slot
 // (keeps raylib batching among equal y) → tiebreak (caller-chosen stable id, e.g. entity id) →
-// submission index. Equal keys therefore never reorder from frame to frame.
+// sub-index → submission index. Equal keys therefore never reorder from frame to frame.
+// Mesh commands of one group (a skeleton) share layer, y and tiebreak and sort by sub-index (slot
+// draw order), after the sprites at the same y: a skeleton is never split by another draw.
 //
-// No per-frame allocation after warm-up: both vectors are clear()ed, never shrunk.
+// No per-frame allocation after warm-up: every vector (commands, order, the mesh vertex / index
+// arena) is clear()ed, never shrunk.
 
 enum class DrawKind : uint8_t {
     Sprite,
-    // Mesh,       // textured triangles (skeletal animation): texture + vertex/uv/index spans
+    Mesh,          // textured triangles (skeleton parts): texture + spans into the queue's arena
     // TileChunk,  // one visible tile chunk of a TileMap layer
 };
 
@@ -49,17 +52,34 @@ struct SpriteDraw {
 // Room for later kinds: add a payload struct, a union member and a DrawKind value, then a case in
 // RenderQueue::Draw. Payloads must stay trivially copyable (spans = pointer + count into buffers
 // that outlive the frame, e.g. a pose pool).
+// Textured triangles. The vertices and indices live in the queue's own arena (copied in by
+// SubmitMesh), so the producer's buffers need not outlive the submit. Indices are relative to
+// firstVertex. Texture resolved at Flush, like SpriteDraw.
+struct MeshDraw {
+    TextureHandle texture;
+    uint32_t      firstVertex;
+    uint32_t      vertexCount;
+    uint32_t      firstIndex;
+    uint32_t      indexCount;
+    Color4        tint;
+};
+
 union DrawPayload {
     DrawPayload() : sprite{} {}
     SpriteDraw sprite;
-    // MeshDraw      mesh;
+    MeshDraw   mesh;
     // TileChunkDraw chunk;
 };
 
 struct DrawSortKey {
     uint64_t primary   = 0;   // layer (biased to unsigned) << 32 | order-preserving bits of y
-    uint64_t secondary = 0;   // texture slot index << 32 | tiebreak
+    uint64_t secondary = 0;   // texture slot index (or kGroupSlot) << 32 | tiebreak
+    uint32_t sub       = 0;   // order inside a group (skeleton slot draw order); 0 for sprites
     uint32_t index     = 0;   // submission index: last resort, makes the order total
+
+    // Texture-slot value of grouped (mesh) commands: above any real slot, so a group draws after
+    // the sprites at the same layer and y and stays contiguous.
+    static constexpr uint32_t kGroupSlot = 0xFFFFFFFFu;
 
     // Pure function of the inputs; exposed for tests.
     static DrawSortKey Make(int16_t layer, float sortY, uint32_t textureSlot,
@@ -68,6 +88,13 @@ struct DrawSortKey {
         k.primary   = ((uint64_t)(uint16_t)((int32_t)layer + 32768) << 32) | OrderedBits(sortY);
         k.secondary = ((uint64_t)textureSlot << 32) | tiebreak;
         k.index     = index;
+        return k;
+    }
+    // A part of a group (e.g. one skeleton slot): `sub` = its position inside the group.
+    static DrawSortKey MakeGrouped(int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub,
+                                   uint32_t index) {
+        DrawSortKey k = Make(layer, sortY, kGroupSlot, tiebreak, index);
+        k.sub = sub;
         return k;
     }
 
@@ -82,6 +109,7 @@ struct DrawSortKey {
     friend bool operator<(const DrawSortKey& a, const DrawSortKey& b) {
         if (a.primary   != b.primary)   return a.primary   < b.primary;
         if (a.secondary != b.secondary) return a.secondary < b.secondary;
+        if (a.sub       != b.sub)       return a.sub       < b.sub;
         return a.index < b.index;
     }
 };
@@ -101,6 +129,12 @@ public:
 
     // Returns false if culled. `tiebreak` should be stable across frames (entity id).
     bool SubmitSprite(const SpriteDraw& sprite, int16_t layer, float sortY, uint32_t tiebreak);
+    // Copies the vertices / indices into the queue's arena. Culled (false) if the vertices' bounds
+    // miss the view. All parts of one group (skeleton) pass the same layer, sortY and tiebreak;
+    // `sub` orders them inside the group (back to front).
+    bool SubmitMesh(TextureHandle texture, const MeshVertex* verts, uint32_t vertexCount,
+                    const uint16_t* indices, uint32_t indexCount, Color4 tint,
+                    int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub);
 
     // Sorts back to front. Flush calls it; separate so the order can be inspected headless.
     void Sort();
@@ -112,6 +146,12 @@ public:
     const std::vector<DrawCommand>& Commands() const { return m_Commands; }
     int SubmittedCount() const { return (int)m_Commands.size(); }
     int CulledCount()    const { return m_Culled; }
+    // Mesh arena (MeshDraw spans index into these). Capacities are exposed for allocation tests.
+    const std::vector<MeshVertex>& MeshVertices() const { return m_MeshVertices; }
+    const std::vector<uint16_t>&   MeshIndices()  const { return m_MeshIndices; }
+    size_t ArenaVertexCapacity() const { return m_MeshVertices.capacity(); }
+    size_t ArenaIndexCapacity()  const { return m_MeshIndices.capacity(); }
+    size_t CommandCapacity()     const { return m_Commands.capacity(); }
 
     // Conservative visibility: circle around `pivot` that contains the sprite at any rotation.
     static bool SpriteVisible(const SpriteDraw& s, const Rect& view);
@@ -121,9 +161,12 @@ private:
 
     std::vector<DrawCommand> m_Commands;
     std::vector<DrawSortKey> m_Order;
+    std::vector<MeshVertex>  m_MeshVertices;
+    std::vector<uint16_t>    m_MeshIndices;
     Rect                     m_View    = {};
     bool                     m_HasView = false;
-    int                      m_Culled  = 0;
+    int                      m_Culled  = 0;   // all kinds
+    int                      m_MeshesCulled = 0;
 };
 
 } // namespace Zhenzhu

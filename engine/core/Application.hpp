@@ -8,6 +8,7 @@
 #include "assets/AssetTracker.hpp"
 #include "async/AsyncManager.hpp"
 #include "resources/ResourceManager.hpp"
+#include "anim/SkeletonLibrary.hpp"
 
 // Phase 3
 #include "renderer/Renderer2D.hpp"
@@ -48,6 +49,7 @@ private:
     AssetTracker    m_AssetTracker;
     AsyncManager    m_Async;
     ResourceManager m_Resources;
+    SkeletonLibrary m_Skeletons;   // skeletons by asset ID (ServiceLocator)
 
     // Phase 3
     Renderer2D   m_Renderer;
@@ -62,6 +64,7 @@ private:
     [[maybe_unused]] bool          m_ShowColliders      = false;
     [[maybe_unused]] bool          m_ShowAssets         = false;
     [[maybe_unused]] bool          m_ShowProfiler       = false;
+    [[maybe_unused]] bool          m_ShowBones          = false; // F4: skeleton bones
     [[maybe_unused]] bool          m_ThreeFingerWasDown = false; // Android: 3-finger tap cycles overlays
     [[maybe_unused]] FrameProfiler m_Profiler;
 
