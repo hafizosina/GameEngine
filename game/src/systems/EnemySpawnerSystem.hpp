@@ -21,7 +21,7 @@ public:
         if (m_Timer > m_Interval && (int)world.registry.View<EnemyAI>().size() < m_MaxEnemies) {
             std::uniform_real_distribution<float> angleDist(0.f, 2.f * std::numbers::pi_v<float>);
             float angle = angleDist(m_Gen);
-            CreateEnemy(world.registry, m_Rm,
+            CreateEnemy(world, m_Rm,
                         {std::cos(angle) * m_RingRadius, std::sin(angle) * m_RingRadius});
             m_Timer = 0.f;
         }

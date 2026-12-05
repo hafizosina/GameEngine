@@ -5,7 +5,6 @@
 #include "ecs/Registry.hpp"
 #include "ecs/components/Transform2D.hpp"
 #include "ecs/components/Collider2D.hpp"
-#include "ecs/components/Sensor.hpp"
 #include "assets/AssetTracker.hpp"
 #include "physics/PhysicsWorld2D.hpp"
 #include <string>
@@ -51,11 +50,9 @@ public:
         ::DrawFPS((int)pos.x, (int)pos.y);
     }
 
-    // Draw debug shapes for every Collider2D and Sensor in the registry.
-    //   Collider2D — uses col.debugColor (override per entity in factory)
-    //   Sensor     — always drawn cyan so it's visually distinct
+    // Draw every Collider2D in the registry with col.debugColor (override per entity in its
+    // factory). DrawPhysics draws what Box2D actually simulates.
     static void DrawColliders(Renderer2D& r, Registry& reg) {
-        // ── Collider2D ────────────────────────────────────────────────
         for (auto [e, transform, col] : reg.View<Transform2D, Collider2D>().each()) {
             Vec2 center = {
                 transform.position.x + col.offset.x,
@@ -72,30 +69,6 @@ public:
                 r.DrawRectLines(rect, 2.f, col.debugColor);        // 2px outline
             } else {
                 r.DrawCircle(center, col.size.x, col.debugColor);  // transparent fill
-            }
-        }
-
-        // ── Sensor ────────────────────────────────────────────────────
-        // Cyan, more transparent than colliders — sensor range is large
-        constexpr Color4 kSensorFill    = {0, 200, 255, 20};
-        constexpr Color4 kSensorOutline = {0, 200, 255, 140};
-
-        for (auto [e, transform, sensor] : reg.View<Transform2D, Sensor>().each()) {
-            Vec2 center = {
-                transform.position.x + sensor.offset.x,
-                transform.position.y + sensor.offset.y
-            };
-            if (sensor.shape == ColliderShape::Circle) {
-                r.DrawCircle(center, sensor.size.x, kSensorFill);
-                r.DrawCircleLines(center, sensor.size.x, 2.f, kSensorOutline);
-            } else {
-                Rect rect = {
-                    center.x - sensor.size.x * 0.5f,
-                    center.y - sensor.size.y * 0.5f,
-                    sensor.size.x, sensor.size.y
-                };
-                r.DrawRect(rect, kSensorFill);
-                r.DrawRectLines(rect, 2.f, kSensorOutline);
             }
         }
     }

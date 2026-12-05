@@ -114,7 +114,7 @@ set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp")
 
 add_executable(EngineTests ${TEST_SOURCES})
-target_include_directories(EngineTests PRIVATE "tests" ".")   # "." for game/src/physics/PhysicsConfig.hpp
+target_include_directories(EngineTests PRIVATE "tests" "." "game/src")   # the demo's entities, headless
 target_link_libraries(EngineTests
     PRIVATE zhenzhu-engine
     PRIVATE raylib

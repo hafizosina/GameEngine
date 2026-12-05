@@ -15,8 +15,6 @@ namespace Zhenzhu {
 // Collider2D::enableSensorEvents (default true) and must pass the layer filter both ways. Sensors
 // don't see other sensors. A destroyed visitor is dropped from inside[] at the next step without
 // an exited[] entry.
-//
-// Not the same as `Sensor` (old SensorSystem awareness volume); physics step 5 replaces that one.
 struct SensorOverlap {
     static constexpr int kEvents = 8;
     static constexpr int kInside = 16;

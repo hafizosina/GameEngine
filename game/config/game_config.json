@@ -2,6 +2,11 @@
     "player": {
         "speed": 250.0,
         "runSpeed": 450.0,
+        "accelFactor": 0.04,
+        "decelFactor": 0.09,
+        "radius": 24.0,
+        "mass": 1.0,
+        "linearDamping": 8.0,
         "jumpForce": 400.0,
         "health": 100,
         "damage": 30,
@@ -16,7 +21,12 @@
             "runSpeed": 200.0,
             "health": 30,
             "damage": 10,
-            "detectionRadius": 400.0
+            "detectionRadius": 400.0,
+            "radius": 20.0,
+            "mass": 0.8,
+            "linearDamping": 6.0,
+            "accel": 0.0,
+            "decel": 0.0
         },
         "boss": {
             "speed": 120.0,
@@ -29,7 +39,9 @@
     "bullet": {
         "speed": 500.0,
         "lifetime": 1.5,
-        "damage": 10
+        "damage": 10,
+        "radius": 8.0,
+        "mass": 0.01
     },
     "world": {
         "gravity": 980.0,

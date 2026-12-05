@@ -1,18 +1,20 @@
 #pragma once
-#include "ecs/Registry.hpp"
+#include "world/World.hpp"
 #include "ecs/components/Transform2D.hpp"
-#include "ecs/components/Velocity2D.hpp"
 #include "ecs/components/Sprite.hpp"
 #include "ecs/components/Collider2D.hpp"
+#include "ecs/components/RigidBody2D.hpp"
+#include "ecs/components/PhysicsContacts.hpp"
 #include "ecs/components/Health.hpp"
 #include "ecs/components/DealsDamage.hpp"
 #include "ecs/components/Tags.hpp"
 #include "ecs/components/FiniteStateMachine.hpp"
 #include "ai/AIBehaviors.hpp"
-#include "ecs/components/Sensor.hpp"
-#include "ecs/components/SolidObject.hpp"
+#include "ai/Awareness.hpp"
+#include "movement/CharacterControl.hpp"
 #include "resources/ResourceManager.hpp"
 #include "data/DataManager.hpp"
+#include "data/GameConfigDB.hpp"
 #include "core/ServiceLocator.hpp"
 #include "assets/AssetIDs.hpp"
 
@@ -23,74 +25,87 @@ struct EnemyAI {
     float runSpeed  = 120.f;
 };
 
-inline Entity CreateEnemy(Registry& reg, ResourceManager* rm, Vec2 pos)
+// The simulated part of a slime: a dynamic circle on layer "enemy", an FSM that writes
+// CharacterControl, and Awareness of the player for sensing. No rendering: headless tests build it.
+inline Entity SpawnSlimeBody(World& world, const GameConfigDB& cfg, Vec2 pos)
 {
-    auto* dm = ServiceLocator::Get<DataManager>();
-    float walkSpeed      = dm->gameConfig.GetFloat("enemies.slime.walkSpeed",      60.f);
-    float runSpeed       = dm->gameConfig.GetFloat("enemies.slime.runSpeed",       130.f);
-    int   health         = dm->gameConfig.GetInt  ("enemies.slime.health",          30);
-    int   damage         = dm->gameConfig.GetInt  ("enemies.slime.damage",           3);
-    float detectionRange = dm->gameConfig.GetFloat("enemies.slime.detectionRadius", 200.f);
+    auto& reg = world.registry;
+    const auto& layers   = world.physics.Layers();
+    float walkSpeed      = cfg.GetFloat("enemies.slime.walkSpeed",       60.f);
+    float runSpeed       = cfg.GetFloat("enemies.slime.runSpeed",        130.f);
+    int   health         = cfg.GetInt  ("enemies.slime.health",          30);
+    int   damage         = cfg.GetInt  ("enemies.slime.damage",          3);
+    float detectionRange = cfg.GetFloat("enemies.slime.detectionRadius", 200.f);
 
     Entity e = reg.CreateEntity();
     reg.Emplace<Transform2D>(e, pos);
-    reg.Emplace<Velocity2D>(e);
     reg.Emplace<EnemyAI>(e, EnemyAI{walkSpeed, runSpeed});
+    reg.Emplace<CharacterControl>(e, CharacterControl{{}, walkSpeed,
+                                                      cfg.GetFloat("enemies.slime.accel", 0.f),
+                                                      cfg.GetFloat("enemies.slime.decel", 0.f)});
     reg.Emplace<IsEnemy>(e);
-    reg.Emplace<IsTrigger>(e);
     reg.Emplace<Health>(e, Health{health, health, {}});
-    reg.Emplace<DealsDamage>(e, DealsDamage{damage});
+    reg.Emplace<DealsDamage>(e, DealsDamage{damage, layers.Bit("player")});
 
-    // Sensor sees all SolidObjects in range — AI filters hits by tag.
-    Sensor& sensor = reg.Emplace<Sensor>(e);
-    sensor.shape   = ColliderShape::Circle;
-    sensor.size    = {detectionRange, detectionRange};
+    // Sensing: a physics overlap query for the player only (AwarenessSystem).
+    Awareness& aware = reg.Emplace<Awareness>(e);
+    aware.radius = detectionRange;
+    aware.filter = layers.Only({"player"});
 
     reg.Emplace<WanderBehavior>(e);
 
     auto& fsm = reg.Emplace<FiniteStateMachine>(e);
 
-    // State 0: Wander — roam randomly until player enters sensor range.
+    // State 0: Wander — roam randomly until the player is seen.
+    // Box2D keeps slimes out of walls and each other, so there is no separation steering.
     fsm.AddState({
         0, "Wander",
         nullptr,
         [](entt::registry& r, Entity self, float dt) {
-            float spd = r.get<EnemyAI>(self).walkSpeed;
-            AIBehaviors::Wander(r, self, dt, spd);
-            AIBehaviors::Separate<IsEnemy, IsWall>(r, self, 50.f);
+            AIBehaviors::Wander(r, self, dt, r.get<EnemyAI>(self).walkSpeed);
         },
         nullptr
     });
 
-    // State 1: Chase — seek player at full speed, separate from obstacles.
+    // State 1: Chase — seek the player at full speed.
     fsm.AddState({
         1, "Chase",
         nullptr,
         [](entt::registry& r, Entity self, float dt) {
-            float spd = r.get<EnemyAI>(self).runSpeed;
-            AIBehaviors::SeekFirst<IsPlayer>(r, self, dt, spd, 5.f);
-            AIBehaviors::Separate<IsEnemy, IsWall>(r, self, 50.f);
+            AIBehaviors::SeekFirst<IsPlayer>(r, self, dt, r.get<EnemyAI>(self).runSpeed, 5.f);
         },
         nullptr
     });
 
-    // Wander → Chase when player enters sensor; Chase → Wander when player leaves.
+    // Wander → Chase when the player is seen; Chase → Wander when it isn't any more.
     fsm.AddTransition({0, 1, [](entt::registry& r, Entity self, float dt) {
-        return AIBehaviors::TagInSensor<IsPlayer>(r, self, dt);
+        return AIBehaviors::TagSeen<IsPlayer>(r, self, dt);
     }});
     fsm.AddTransition({1, 0, [](entt::registry& r, Entity self, float dt) {
-        return !AIBehaviors::TagInSensor<IsPlayer>(r, self, dt);
+        return !AIBehaviors::TagSeen<IsPlayer>(r, self, dt);
     }});
 
-    Sprite& spr = reg.Emplace<Sprite>(e, rm->LoadTexture(Assets::TEX_ENEMY));
+    Collider2D col;
+    col.shape = ColliderShape::Circle;
+    col.size  = {cfg.GetFloat("enemies.slime.radius", 20.f), 0.f};
+    layers.Apply(col, "enemy");
+    reg.Emplace<Collider2D>(e, col);
+
+    RigidBody2D rb;
+    rb.type          = BodyType::Dynamic;
+    rb.fixedRotation = true;
+    rb.linearDamping = cfg.GetFloat("enemies.slime.linearDamping", 6.f);
+    rb.mass          = cfg.GetFloat("enemies.slime.mass",          1.f);
+    reg.Emplace<RigidBody2D>(e, rb);
+    reg.Emplace<PhysicsContacts>(e);
+    return e;
+}
+
+inline Entity CreateEnemy(World& world, ResourceManager* rm, Vec2 pos)
+{
+    Entity e = SpawnSlimeBody(world, ServiceLocator::Get<DataManager>()->gameConfig, pos);
+    Sprite& spr = world.registry.Emplace<Sprite>(e, rm->LoadTexture(Assets::TEX_ENEMY));
     spr.origin  = {32, 32};
-
-    reg.Emplace<Collider2D>(e, Collider2D{
-        .shape = ColliderShape::Circle,
-        .size  = {20, 20},
-    });
-    reg.Emplace<SolidObject>(e);
-
     return e;
 }
 

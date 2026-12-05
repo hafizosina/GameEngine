@@ -10,18 +10,11 @@
 #include "utils/Logger.hpp"
 #include "utils/Math2D.hpp"
 #include "ecs/components/Health.hpp"
-#include "ecs/systems/CollisionSystem2D.hpp"
-#include "ecs/systems/DamageOnContactSystem.hpp"
-#include "ecs/systems/FSMSystem.hpp"
 #include "ecs/systems/InterpolationSystem.hpp"
-#include "ecs/systems/MovementSystem2D.hpp"
-#include "ecs/systems/PhysicsStepSystem.hpp"
 #include "ecs/systems/ScriptSystem.hpp"
-#include "ecs/systems/SensorSystem.hpp"
-#include "ecs/systems/SolidCollisionSystem.hpp"
 #include "ecs/systems/SpawnSystem.hpp"
-#include "ecs/systems/TimerSystem.hpp"
 #include "systems/EnemySpawnerSystem.hpp"
+#include "systems/GameplaySystems.hpp"
 #include "physics/PhysicsConfig.hpp"
 #include "tilemap/DualGridAutotiler.hpp"
 #include "assets/AssetIDs.hpp"
@@ -45,33 +38,24 @@ void GameplayScene::OnEnter()
     float spawnRadius   = dm->gameConfig.GetFloat("gameplay.enemySpawnRadius",   1000.f);
     int   poolSize      = dm->gameConfig.GetInt  ("gameplay.bulletPoolSize",     30);
 
-    m_Player = CreatePlayer(m_Registry, rm);
-
+    // The Box2D world first: entity factories resolve collision layer names through it.
+    m_World.physics.Init(LoadPhysicsSettings(dm->gameConfig));
     m_World.pools.Register<Bullet>("bullets", poolSize);
+    m_Player = CreatePlayer(m_World, rm);
 
     // Systems, by phase; within a phase they run in the order added. World::FixedUpdate snapshots
     // Interpolation before the fixed phases (Scene's default FixedUpdate).
     // Per frame: input is read once per frame ("pressed this frame" would be missed or doubled in
     // a fixed step). Update() runs the HUD and camera first, then these.
-    m_World.Add<ScriptSystem>(Phase::FrameInput);           // player input → velocity, SpawnQueue
+    m_World.Add<ScriptSystem>(Phase::FrameInput);           // player input → CharacterControl, SpawnQueue
     m_World.Add<SpawnSystem> (Phase::FrameInput).Register(   // dispatches spawn requests (bullets)
         SpawnTypes::BULLET,
-        [this, rm](Registry& reg, entt::entity, Vec2 origin, Vec2 direction) {
-            CreateBullet(reg, rm, m_World.pools, origin, direction);
+        [this, rm](Registry&, entt::entity, Vec2 origin, Vec2 direction) {
+            CreateBullet(m_World, rm, origin, direction);
         });
-    // Fixed step: simulation.
+    // Fixed step: spawn waves, then the simulation (control → physics → contacts → gameplay → late).
     m_World.Add<EnemySpawnerSystem>(Phase::FixedControl, rm, spawnInterval, maxEnemies, spawnRadius);
-    m_World.Add<SensorSystem>         (Phase::FixedControl);    // sensor hits first
-    m_World.Add<FSMSystem>            (Phase::FixedControl);    // AI reads sensors, decides velocity
-    m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);
-    m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);
-    // Box2D world: ready, but no demo entity has a RigidBody2D yet (physics step 5 ports them),
-    // so the custom collision systems above still do all the work.
-    m_World.physics.Init(LoadPhysicsSettings(dm->gameConfig));
-    m_World.Add<PhysicsStepSystem>    (Phase::FixedPhysics);
-    m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);   // Contacts for triggers
-    m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);
-    m_World.Add<TimerSystem>          (Phase::FixedGameplay);   // bullet lifetimes, cooldowns
+    AddGameplaySystems(m_World);
 
     SetupTilemap();
     SpawnWalls();
@@ -211,9 +195,9 @@ void GameplayScene::SpawnWalls()
         int dir = dirDist(gen);
 
         if (dir == 0)
-            CreateWallRow(m_Registry, rm, {pos.x - (len - 1) * 16.f, pos.y}, len);
+            CreateWallSegment(m_World, rm, {pos.x - (len - 1) * 16.f, pos.y}, len, false);
         else
-            CreateWallColumn(m_Registry, rm, {pos.x, pos.y - (len - 1) * 16.f}, len);
+            CreateWallSegment(m_World, rm, {pos.x, pos.y - (len - 1) * 16.f}, len, true);
 
         placed += len;
     }
@@ -250,7 +234,8 @@ void GameplayScene::SetupTilemap()
     TileLayer& ground = m_TileMap.layers.back();
     ground.name = "ground";
     ground.zOrder = 0;
-    ground.walkable = true;
+    ground.walkable = true;   // nothing on this layer blocks (water included), so the tilemap
+                              // builds no static bodies; solid tile layers will (physics design §5)
     ground.autotiled = true;
 
     // Fill a 100x100 area with Dirt (from -50 to 50)

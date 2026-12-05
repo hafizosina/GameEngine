@@ -2,9 +2,7 @@
 #include "ecs/Registry.hpp"
 #include "ecs/components/Interpolation.hpp"
 #include "ecs/components/Transform2D.hpp"
-#include "ecs/components/Velocity2D.hpp"
 #include "utils/Math2D.hpp"
-#include <vector>
 
 namespace Zhenzhu {
 
@@ -13,18 +11,8 @@ namespace Zhenzhu {
 class InterpolationSystem {
 public:
     void Snapshot(Registry& reg) {
-        auto& raw = reg.Raw();
-
-        // New movers get the component with prev = current, so they never streak from the origin.
-        m_New.clear();   // keeps its capacity: no allocation once warmed up
-        for (auto e : raw.view<Transform2D, Velocity2D>(entt::exclude<Interpolation>))
-            m_New.push_back(e);
-        for (auto e : m_New) {
-            const auto& t = raw.get<Transform2D>(e);
-            raw.emplace<Interpolation>(e, Interpolation{t.position, t.rotation});
-        }
-
-        for (auto [e, t, in] : raw.view<Transform2D, Interpolation>().each()) {
+        // Box2D bodies get Interpolation when the body is created (prev = current, no streak).
+        for (auto [e, t, in] : reg.Raw().view<Transform2D, Interpolation>().each()) {
             in.prevPos      = t.position;
             in.prevRotation = t.rotation;
         }
@@ -36,9 +24,6 @@ public:
             return Math2D::LerpV(in->prevPos, t.position, alpha);
         return t.position;
     }
-
-private:
-    std::vector<Entity> m_New;
 };
 
 } // namespace Zhenzhu
