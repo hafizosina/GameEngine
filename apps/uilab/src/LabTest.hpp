@@ -65,6 +65,7 @@ std::unique_ptr<LabTest> MakeTabsCarouselTest();
 std::unique_ptr<LabTest> MakeBigListTest();
 std::unique_ptr<LabTest> MakeHudTest();
 std::unique_ptr<LabTest> MakeTranslationsTest();
+std::unique_ptr<LabTest> MakeRigLabTest();
 std::unique_ptr<LabTest> MakeSummaryTest();
 
 // ── Small helpers for building UI in code ───────────────────────────────────

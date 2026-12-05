@@ -243,6 +243,7 @@ std::vector<std::unique_ptr<LabTest>> MakeLabTests() {
     t.push_back(MakeBigListTest());
     t.push_back(MakeHudTest());
     t.push_back(MakeTranslationsTest());
+    t.push_back(MakeRigLabTest());
     t.push_back(MakeSummaryTest());
     return t;
 }

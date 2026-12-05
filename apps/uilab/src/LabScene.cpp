@@ -567,6 +567,24 @@ void LabScene::BuildSelfTest() {
     at([this] { ExpectTrue("wrapped box shrinks too", std::atoi(StatOf("shrink font (wrapped)").c_str()) < 30,
                            StatOf("shrink font (wrapped)")); });
 
+    // 17. Rig Lab: skeleton from JSON, deterministic pose, events, step / pause / bones
+    go(16);
+    at([this] { Expect("skeleton loads from JSON", "skeleton", "6 bones, 6 slots, 1 animations"); });
+    at([this] { Expect("hand bone world position at t=0.5 s", "hand @ 0.5 s", "59.9, -139.6"); });
+    at([this] { Expect("both figures draw every part", "meshes drawn", "12"); });
+    wait(100);   // > one 1.2 s loop at 60 fps, or several frames' worth at any rate
+    at([this] { std::string n = StatOf("land events");
+                ExpectTrue("land event fired", std::atoi(n.c_str()) >= 1, "land events = " + n); });
+    at([this] { Expect("land fires exactly once per pass", "land events", StatOf("land expected")); });
+    shot("rig");
+    down(0, "rig_play"); wait(2); up(0, "rig_play"); wait(3);
+    at([this] { Expect("Pause stops the animation", "playing", "no"); });
+    down(0, "rig_step"); wait(2); up(0, "rig_step"); wait(3);
+    at([this] { Expect("Step advances one 1/60 s frame", "last step (s)", "0.0167"); });
+    down(0, "rig_bones"); wait(2); up(0, "rig_bones"); wait(3);
+    at([this] { Expect("Bones toggles the overlay", "bones overlay", "off"); });
+    shot("rig_nobones");
+
     // Done
     at([this] {
         std::string out = "# UI Lab self test\n\n";
