@@ -1,4 +1,6 @@
 #pragma once
+#include "tween/Easing.hpp"
+#include "tween/Tween.hpp"
 #include "utils/Math2D.hpp"
 #include <functional>
 #include <memory>
@@ -8,21 +10,20 @@ namespace Zhenzhu {
 
 class UINode;
 
-enum class Ease { Linear, InCubic, OutCubic, InOutQuad, OutBack };
-float ApplyEase(Ease e, float t);   // t in 0..1
+// Easing curves (Ease, ApplyEase) and the Tween value type live in engine/tween/, shared with
+// gameplay effects. The UI adds what a widget animation needs on top: a target pointer, an owner
+// node (dropped when it leaves the tree), "from = the current value" and a completion callback.
 
-// One running animation of a float (or of the two floats of a Vec2).
+// One running animation of a float (or of the two floats of a Vec2). `tween` holds from / to /
+// duration / ease and the elapsed time (mode Once). `delay` counts down before it starts; the
+// tween's `from` is read from *target at that moment unless From() set it.
 struct UITweenItem {
     UINode*               owner    = nullptr;   // dropped when the owner leaves the tree
     float*                target   = nullptr;
-    float                 from     = 0.f;
-    float                 to       = 0.f;
-    float                 duration = 0.25f;
+    Tween                 tween    = Tweens::Make(0.f, 0.f, 0.25f, Ease::OutCubic);
     float                 delay    = 0.f;
-    float                 time     = 0.f;
     bool                  hasFrom  = false;
     bool                  started  = false;
-    Ease                  ease     = Ease::OutCubic;
     std::function<void()> onDone;
 };
 
@@ -32,9 +33,9 @@ class UITweenRef {
 public:
     UITweenRef() = default;
     explicit UITweenRef(std::vector<UITweenItem*> items) : m_Items(std::move(items)) {}
-    UITweenRef& Ease(Zhenzhu::Ease e)  { for (auto* i : m_Items) i->ease = e; return *this; }
+    UITweenRef& Ease(Zhenzhu::Ease e)  { for (auto* i : m_Items) i->tween.ease = e; return *this; }
     UITweenRef& Delay(float s)         { for (auto* i : m_Items) i->delay = s; return *this; }
-    UITweenRef& From(float v)          { for (auto* i : m_Items) { i->from = v; i->hasFrom = true; } return *this; }
+    UITweenRef& From(float v)          { for (auto* i : m_Items) { i->tween.from = v; i->hasFrom = true; } return *this; }
     UITweenRef& From(Vec2 v);
     UITweenRef& Then(std::function<void()> fn) {        // runs once, after the last one ends
         if (!m_Items.empty()) m_Items.back()->onDone = std::move(fn);

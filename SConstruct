@@ -182,7 +182,7 @@ box2d_lib = b2env.StaticLibrary(OBJ + '/box2d', Glob(OBJ + '/box2d/*.c'))
 
 ENGINE_DIRS = [
     'core', 'platform', 'utils', 'async', 'resources', 'assets', 'renderer', 'input',
-    'scene', 'scene/transitions', 'world', 'physics', 'audio', 'anim',
+    'scene', 'scene/transitions', 'world', 'physics', 'audio', 'anim', 'tween',
     'ui', 'ui/core', 'ui/style', 'ui/layout', 'ui/animation', 'ui/widgets', 'ui/screens', 'text',
 ]
 engine_src = []

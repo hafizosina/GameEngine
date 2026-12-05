@@ -54,6 +54,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/world/*.cpp"
     "engine/physics/*.cpp"
     "engine/anim/*.cpp"
+    "engine/tween/*.cpp"
     "engine/ui/*.cpp"
     "engine/ui/core/*.cpp"
     "engine/ui/style/*.cpp"
