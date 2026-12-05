@@ -26,6 +26,13 @@ float Num(Ctx& c, const Json& o, const char* key, float def, const std::string& 
     return it->get<float>();
 }
 
+bool Bool(Ctx& c, const Json& o, const char* key, bool def, const std::string& where) {
+    auto it = o.find(key);
+    if (it == o.end() || it->is_null()) return def;
+    if (!it->is_boolean()) { c.Error(where + ": '" + key + "' must be true or false"); return def; }
+    return it->get<bool>();
+}
+
 std::string Str(Ctx& c, const Json& o, const char* key, const std::string& where) {
     auto it = o.find(key);
     if (it == o.end() || it->is_null()) return {};
@@ -204,6 +211,92 @@ void LoadBones(Ctx& c, const Json& root, SkeletonData& d) {
             if (newIndex[i] < 0) names += (names.empty() ? "" : ", ") + raw[i].bone.name;
         c.Error("bone parent cycle: " + names);
     }
+}
+
+// ── IK constraints ──────────────────────────────────────────────────────────
+
+bool IsDescendantOrSelf(const SkeletonData& d, int bone, int ancestor) {
+    for (int b = bone; b >= 0; b = d.bones[(size_t)b].parent)
+        if (b == ancestor) return true;
+    return false;
+}
+
+void LoadIk(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* arr = ArrayField(c, root, "ik", "ik");
+    if (!arr) return;
+    for (size_t i = 0; i < arr->size(); ++i) {
+        const Json& j = (*arr)[i];
+        std::string where = "ik[" + std::to_string(i) + "]";
+        if (!j.is_object()) { c.Error(where + " must be an object"); continue; }
+        IkConstraintData ik;
+        ik.name = Str(c, j, "name", where);
+        if (ik.name.empty()) { c.Error(where + ": missing 'name'"); continue; }
+        where = "ik '" + ik.name + "'";
+        if (d.FindIk(ik.name) >= 0) { c.Error(where + ": duplicate name"); continue; }
+
+        const Json* bones = ArrayField(c, j, "bones", where);
+        if (!bones || bones->empty() || bones->size() > 2) {
+            c.Error(where + ": 'bones' must list 1 bone (aim) or 2 bones (parent, child)");
+            continue;
+        }
+        bool ok = true;
+        for (size_t k = 0; k < bones->size(); ++k) {
+            const Json& n = (*bones)[k];
+            const int b = n.is_string() ? d.FindBone(n.get<std::string>()) : -1;
+            if (b < 0) { c.Error(where + ": unknown bone " + n.dump()); ok = false; break; }
+            ik.bones[k] = (int16_t)b;
+        }
+        if (!ok) continue;
+        const BoneData& A = d.bones[(size_t)ik.bones[0]];
+        if (ik.IsTwoBone()) {
+            const BoneData& B = d.bones[(size_t)ik.bones[1]];
+            if (B.parent != ik.bones[0]) {
+                c.Error(where + ": '" + B.name + "' must be a direct child of '" + A.name + "'");
+                continue;
+            }
+            if (B.length <= 0.f) {
+                c.Error(where + ": '" + B.name + "' needs a 'length' (its tip is what reaches the target)");
+                continue;
+            }
+            if (std::fabs(B.setup.x) + std::fabs(B.setup.y) <= 0.f)
+                c.Warn(where + ": '" + B.name + "' sits on '" + A.name + "''s origin; the chain cannot bend");
+        }
+        for (int k = 0; k < 2; ++k)
+            if (ik.bones[k] >= 0 && d.bones[(size_t)ik.bones[k]].inherit != BoneInherit::Normal)
+                c.Warn(where + ": bone '" + d.bones[(size_t)ik.bones[k]].name
+                       + "' does not inherit 'normal'; IK assumes it (results may be off)");
+
+        const std::string target = Str(c, j, "target", where);
+        if (!target.empty()) {
+            const int t = d.FindBone(target);
+            if (t < 0) { c.Error(where + ": unknown target bone '" + target + "'"); continue; }
+            if (IsDescendantOrSelf(d, t, ik.bones[0])) {
+                c.Error(where + ": target '" + target + "' is moved by the constraint itself (it is '"
+                        + A.name + "' or below it)");
+                continue;
+            }
+            ik.target = (int16_t)t;
+        }
+        ik.mix = Num(c, j, "mix", 1.f, where);
+        if (ik.mix < 0.f || ik.mix > 1.f) {
+            c.Warn(where + ": 'mix' clamped to 0..1");
+            ik.mix = std::clamp(ik.mix, 0.f, 1.f);
+        }
+        ik.bendPositive = Bool(c, j, "bendPositive", true, where);
+        ik.stretch      = Bool(c, j, "stretch", false, where);
+        ik.compress     = Bool(c, j, "compress", false, where);
+        ik.uniform      = Bool(c, j, "uniform", false, where);
+        ik.maxStretch   = Num(c, j, "maxStretch", 0.f, where);
+        if (ik.maxStretch < 0.f) { c.Error(where + ": 'maxStretch' must be >= 0 (0 = no cap)"); continue; }
+        if (ik.compress && ik.IsTwoBone())
+            c.Warn(where + ": 'compress' applies to one-bone IK only (ignored)");
+        if ((ik.stretch || ik.compress) && !ik.IsTwoBone() && A.length <= 0.f)
+            c.Warn(where + ": stretch / compress need a 'length' on '" + A.name + "' (ignored)");
+        ik.order = (int)Num(c, j, "order", (float)i, where);
+        d.ik.push_back(std::move(ik));
+    }
+    std::stable_sort(d.ik.begin(), d.ik.end(),
+                     [](const IkConstraintData& x, const IkConstraintData& y) { return x.order < y.order; });
 }
 
 // ── slots ────────────────────────────────────────────────────────────────────
@@ -554,6 +647,7 @@ SkeletonLoadResult LoadSkeletonJson(const nlohmann::json& root, const std::strin
 
     LoadBones(c, root, *data);
     if (!res.errors.empty()) return res;   // nothing below makes sense without a bone tree
+    LoadIk(c, root, *data);
 
     std::vector<std::string> setupNames;
     LoadSlots(c, root, *data, setupNames);

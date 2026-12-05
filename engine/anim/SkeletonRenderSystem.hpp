@@ -28,6 +28,12 @@ inline Vec2 BoneWorldPosition(const Skeleton2D& sk, int bone, const Affine2& roo
     return root.Apply({ w.x, w.y });
 }
 
+// World point → skeleton space of an entity (for SkeletonTargets): the inverse of its root.
+// A mirrored root (scale.x = -1) mirrors the point, so IK targets work on both facings.
+inline Vec2 WorldToSkeleton(const Affine2& root, Vec2 worldPoint) {
+    return root.Inverse().Apply(worldPoint);
+}
+
 inline Color4 Modulate(Color4 a, Color4 b) {
     return { (unsigned char)(a.r * b.r / 255), (unsigned char)(a.g * b.g / 255),
              (unsigned char)(a.b * b.b / 255), (unsigned char)(a.a * b.a / 255) };
