@@ -88,11 +88,11 @@ The `EventBus` currently uses `std::any` to type-erase event data. While this cr
 
 **✅ Correct Script usage:**
 ```cpp
-// Reading input, setting velocity, pushing to SpawnQueue
+// Reading input, writing movement intent, pushing to SpawnQueue
 reg.Emplace<Script>(player, Script{
     [](entt::registry& raw, Entity self, float dt) {
-        auto& vel = raw.get<Velocity2D>(self);
-        // ... read InputManager, set vel.linear ...
+        auto& ctrl = raw.get<CharacterControl>(self);
+        // ... read InputManager, set ctrl.desiredDir (ControlSystem moves the body) ...
     }
 });
 ```
@@ -140,18 +140,18 @@ Changing `RigidBody2D` / `Collider2D` after spawn: `replace` / `patch` (rebuilds
 
 ---
 
-## 9. Collision Detection — Use Contacts Component, Not EventBus
+## 9. Collision Detection — Poll Contact Components, Not EventBus
 
-**Rule:** For colony sim scale (hundreds of entities), never use `EventBus::Publish(CollisionEvent{...})` in per-frame collision loops. Poll components: `PhysicsContacts` / `SensorOverlap` for Box2D bodies (written by `PhysicsStepSystem`), `Contacts` for the old `CollisionSystem2D` path (until physics step 5).
+**Rule:** For colony sim scale (hundreds of entities), never use `EventBus::Publish(CollisionEvent{...})` in per-frame collision loops. Poll components: `PhysicsContacts` / `SensorOverlap` on Box2D bodies (written by `PhysicsStepSystem`).
 
-**Why:** `CollisionSystem2D` runs O(triggers × entities) per frame. At 50 triggers × 500 units, EventBus publishing means 25,000 dynamic dispatches per frame. `Contacts` writes into a fixed array — zero allocations, cache-friendly, deterministic.
+**Why:** Hundreds of contacts per step published through the EventBus means thousands of dynamic dispatches and `std::any` allocations per frame. The contact components are fixed arrays — zero allocations, cache-friendly, deterministic.
 
 **✅ Correct:**
 ```cpp
-// After CollisionSystem2D::Update(reg):
-for (auto [e, contacts] : reg.View<IsTrigger, Contacts>().each()) {
-    for (int i = 0; i < contacts.count; ++i)
-        HandleOverlap(e, contacts.entities[i]);
+// A system in Phase::FixedContacts (after PhysicsStepSystem):
+for (auto [e, contacts] : reg.View<PhysicsContacts>().each()) {
+    for (int i = 0; i < contacts.beginCount; ++i)
+        HandleHit(e, contacts.begin[i]);
 }
 ```
 

@@ -94,7 +94,10 @@ No existing system class changes — the `if constexpr (requires ...)` handles t
 
 ## 5. Spatial hash broadphase + cache-friendly iteration  — *designed in `docs/design/performance.md`*
 
-`CollisionSystem2D` and `SensorSystem` are O(n²) pair tests. With `maxEnemies = 50`, 60 pooled bullets and
+> **Obsolete for collision (2026-12-05):** both systems were deleted in the Box2D port; Box2D has its
+> own broadphase. The section is kept for non-physics proximity work.
+
+`CollisionSystem2D` and `SensorSystem` were O(n²) pair tests. With `maxEnemies = 50`, 60 pooled bullets and
 50 wall tiles that is already thousands of tests per frame, and the demo is meant to scale up.
 
 Plan:

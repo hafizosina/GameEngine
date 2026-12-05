@@ -21,7 +21,7 @@ enum class Phase : uint8_t {
     // fixed step, in this order
     FixedControl,    // intent → velocity (AI sensing and steering)
     FixedPhysics,    // movement / physics step
-    FixedContacts,   // collision → Contacts / Sensor hits
+    FixedContacts,   // read PhysicsContacts / SensorOverlap (hitboxes)
     FixedGameplay,   // combat, damage, timers, spawn waves
     FixedLate,       // cleanup, despawn
     // once per frame, in this order

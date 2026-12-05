@@ -48,7 +48,7 @@ EventBus::Clear();
 ```
 
 > **Do not** use EventBus for high-frequency per-frame events (collisions, entity updates).
-> Use `Contacts` component polling instead. See [physics.md](physics.md).
+> Use `PhysicsContacts` / `SensorOverlap` component polling instead. See [physics.md](physics.md).
 
 ---
 

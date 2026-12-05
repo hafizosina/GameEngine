@@ -18,8 +18,8 @@ Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` 
 | 5 | `SceneManager`, transitions, `AudioManager` | ✅ done |
 | 6 | UI system: canvas/node tree, widgets, layout, theming (rebuilt in 10) | ✅ done |
 | 7 | Polish: F1/F2/F3 overlays, F5 hot reload, letterboxing, release stripping, Box2D shape-leak fix | ✅ done |
-| 8A | AI: `FSMSystem`, `GOAPSystem`, `UtilityAISystem`, `AIBehaviors`, `DealsDamage`, `Contacts` | ✅ done |
-| 8B | `Sensor` + `SolidCollisionSystem` + `WallCollisionSystem`, `WallEntity` | ✅ done |
+| 8A | AI: `FSMSystem`, `GOAPSystem`, `UtilityAISystem`, `AIBehaviors` (`DealsDamage`, `Contacts` since replaced) | ✅ done |
+| 8B | `Sensor` + `SolidCollisionSystem` + `WallCollisionSystem`, `WallEntity` — superseded by Box2D (physics step 5) | ✅ done, removed |
 | 8C | Tilemap: chunks, `DualGridAutotiler`, 5 terrain sheets, `TilemapRenderSystem`, Z-order passes | ✅ done |
 | **8D** | **Procedural map generation** | 🔲 **not started** |
 | 9 | Android port: `Platform.hpp`, `FileSystem` in the APK, safe area, lifecycle, gradle project | ✅ done, committed in `09f29ea`, launches on a phone |
@@ -42,8 +42,26 @@ Guide: [../guide/ui.md](../guide/ui.md).
 
 **`World` (review item A5, 2026-12-05).** `engine/world/World.{hpp,cpp}`: every scene owns a `World`
 (registry, pools, systems in phases `Fixed*` / `Frame*`); `GameplayScene` registers its systems by phase
-and has no system members. The Box2D world is `World::physics` (physics steps 3–4 done; demo port = step 5). Not yet checked
-by running `./build/MyGame` by eye. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
+and has no system members. The Box2D world is `World::physics`. Not yet checked
+by running `./build/MyGame` by eye.
+
+**Physics + combat (Box2D v3, `docs/design/physics-combat.md`, 2026-12-05): steps 1–6 done.**
+- Step 5, demo port: player, slimes, pellets (solid `bullet` bodies) and wall segments are Box2D bodies;
+  input / AI write `CharacterControl`, `ControlSystem` drives the velocity (`Physics::DriveVelocity`);
+  slime sensing = `Awareness` (overlap query). Deleted: `SolidCollisionSystem`, `CollisionSystem2D`,
+  `SensorSystem`, `WallCollisionSystem`, `MovementSystem2D`, `SolidObject`, `Contacts`, `Sensor`,
+  `Velocity2D`, `IsTrigger`. The tilemap builds no bodies (its only layer is walkable).
+- Step 6, combat: engine `HitOnce`; game `game/src/combat/` — `Hurtbox`, `Hitbox`, `MeleeArc`,
+  `HitboxSystem`, `CombatSystem` (damage, knock-back by mass, i-frames, stun, hit-stop via `TimeScale`),
+  values in `game_config.json` `"combat"`. Shotgun pellets knock slimes back; slimes hurt the player on
+  contact (0.6 s i-frames); `attack` (J / pad X) swings a melee arc. `DamageOnContactSystem` /
+  `DealsDamage` deleted.
+- Tests: `tests/DemoTests.cpp`, `tests/CombatTests.cpp` (headless, real config). Guides:
+  [../guide/physics.md](../guide/physics.md), [../guide/combat.md](../guide/combat.md).
+- **Not checked by eye yet** (`./build/MyGame` / the APK not run): the feel of knock-back, hit-stop and
+  the numbers in `"combat"` need a play session. No `attack` touch binding on Android yet.
+- Left: tilemap bodies for solid tile layers (design §5), animation hooks for hitboxes (animation
+  stage 5), enemy projectiles, hit feedback (flash / i-frame blink). Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
 
 ---
 
@@ -85,6 +103,7 @@ dialog that replaces the missing soft keyboard. The x86_64 emulator can't run th
 ## Testing
 
 Two automated tests: `./build/UILab --selftest` (UI, needs a display) and `./build/EngineTests`
-(headless, `scons app=tests`; scene manager, collision, resource handles and `World` so far, see `docs/guide/build.md`; ASan
+(headless, `scons app=tests`; scene manager, resource handles, `World`, Box2D wrapper, the demo's
+simulation and combat — 59 tests, see `docs/guide/build.md`; ASan
 variant via `sanitize=1`). Everything else is "it compiles, then run `./build/MyGame` (or the APK)
 and look at it". Budget for manual verification in any plan.

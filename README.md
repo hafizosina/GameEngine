@@ -54,8 +54,8 @@ Start at **[docs/README.md](docs/README.md)** — it explains the four documenta
 | **Renderer 2D** | Fixed-resolution letterboxed rendering, sprite batch, camera follow + shake |
 | **Tilemap** | Sparse 32×32 chunks, dual-grid autotiling, per-terrain priority, Z-ordered layers, walkability |
 | **AI** | FSM · GOAP · Utility AI, all sharing one library of leaf behaviours |
-| **Physics** | Box2D wrapper, plus a lightweight layer-based SolidObject push-out path for top-down movement |
-| **Sensors** | Zero-allocation proximity detection feeding the AI |
+| **Physics** | Box2D v3 wrapper: one world per scene, layers from JSON, CCD, polled contacts / sensor overlaps, queries, per-body time scale |
+| **Combat** | Demo rules on top: hitboxes / hurtboxes, knock-back by mass, i-frames, stun, hit-stop, melee arc |
 | **Spawning** | Generic `SpawnQueue` + `SpawnSystem` — new spawn types need no engine change |
 | **Pooling** | Scene-owned `PoolManager`, self-contained cleanup pattern |
 | **Input** | Named actions bound to keyboard, gamepad and touch simultaneously; virtual joystick on Android |

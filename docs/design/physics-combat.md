@@ -1,11 +1,18 @@
 # Design — Physics (Box2D v3) and action combat
 
-> **Status: steps 1–4 done** (2026-12-05) — fixed timestep, Box2D v3.2.0 vendored, wrapper
+> **Status: steps 1–6 done** (2026-12-05) — fixed timestep, Box2D v3.2.0 vendored, wrapper
 > (`engine/physics/`, `PhysicsStepSystem`, layers from `game_config.json`, F1 debug draw), polled
-> `PhysicsContacts` / `SensorOverlap` and queries, headless tests in `tests/PhysicsTests.cpp`. Usage:
-> `docs/guide/physics.md`. Next: step 5 (port the demo), step 6 (combat). Deviations from the sketch
+> `PhysicsContacts` / `SensorOverlap` and queries, headless tests in `tests/PhysicsTests.cpp`; the demo
+> ported (step 5) and combat (step 6: `HitOnce` in the engine, rules in `game/src/combat/`, tests in
+> `tests/DemoTests.cpp` / `tests/CombatTests.cpp`). Usage: `docs/guide/physics.md`,
+> `docs/guide/combat.md`. Not done from this plan: tilemap bodies (§5 — the demo's tilemap has no
+> solid layer), animation hooks for hitboxes (§6, animation stage 5). Deviations in steps 5–6: pellets
+> are **solid** `bullet` bodies, not sensors (Box2D v3.2 never sweeps sensor shapes); the hurtbox is the
+> body's own shape (one shape per body for now); `HitboxSystem` reads contacts as well as sensor
+> overlaps; slime sensing is an overlap query (`Awareness`), not a sensor; wall segments are one box
+> per straight run; `DamageOnContactSystem` / `DealsDamage` were deleted rather than ported. Earlier deviations from the sketch
 > below: bodies are created lazily at the start of the step (not in `on_construct`), so component order
-> doesn't matter; the contact component is `PhysicsContacts` (old `Contacts` stays until step 5);
+> doesn't matter; the contact component is `PhysicsContacts` (old `Contacts` removed in step 5);
 > `PhysicsBody` holds only the id (interpolation uses the existing `Interpolation` component). Plan
 > written 2026-12-04. Replaces review item A1 ("decide Box2D") with
 > the decision: **keep Box2D, upgrade to v3.2.0, top-down action combat**. Tracked in docket

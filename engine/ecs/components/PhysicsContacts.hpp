@@ -15,9 +15,7 @@ namespace Zhenzhu {
 // begin / ended are cleared at the start of every fixed step. Entries beyond the capacity are
 // dropped. A destroyed partner is dropped from touching[] at the next step without an ended[]
 // entry (there is no entity left to report).
-//
-// Not the same as `Contacts` (old CollisionSystem2D trigger overlaps). Physics step 5 ports the
-// demo and deletes the old systems; `Contacts` then goes and DamageOnContactSystem reads this.
+
 struct PhysicsContacts {
     static constexpr int kEvents   = 8;
     static constexpr int kTouching = 8;

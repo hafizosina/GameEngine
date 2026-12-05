@@ -1,49 +1,54 @@
 #pragma once
-#include "ecs/Registry.hpp"
+#include "world/World.hpp"
 #include "ecs/components/Transform2D.hpp"
 #include "ecs/components/Sprite.hpp"
 #include "ecs/components/Collider2D.hpp"
-#include "ecs/components/SolidObject.hpp"
+#include "ecs/components/RigidBody2D.hpp"
 #include "ecs/components/Tags.hpp"
 #include "resources/ResourceManager.hpp"
 #include "assets/AssetIDs.hpp"
 
 namespace Zhenzhu {
 
-// Creates a single 64×64 wooden wall tile.
-// For longer walls, place multiple tiles adjacent to each other.
-inline Entity CreateWall(Registry& reg, ResourceManager* rm, Vec2 pos)
+inline constexpr float kWallTile = 64.f;   // px, the wall texture's size
+
+// The simulated part of a wall: one static box on layer "world". `centre` / `size` in px.
+inline Entity SpawnWallBody(World& world, Vec2 centre, Vec2 size)
 {
+    auto& reg = world.registry;
     Entity e = reg.CreateEntity();
-    reg.Emplace<Transform2D>(e, pos);
+    reg.Emplace<Transform2D>(e, centre);
     reg.Emplace<IsWall>(e);
 
-    Sprite& spr = reg.Emplace<Sprite>(e, rm->LoadTexture(Assets::TEX_WALL));
-    spr.origin  = {32.f, 32.f};
+    Collider2D col;
+    col.shape      = ColliderShape::Box;
+    col.size       = size;
+    col.debugColor = {255, 220, 0, 200};
+    world.physics.Layers().Apply(col, "world");
+    reg.Emplace<Collider2D>(e, col);
 
-    reg.Emplace<Collider2D>(e, Collider2D{
-        .shape      = ColliderShape::Box,
-        .size       = {64.f, 64.f},
-        .isTrigger  = false,
-        .debugColor = {255, 220, 0, 200},
-    });
-    reg.Emplace<SolidObject>(e);
-
+    RigidBody2D rb;
+    rb.type = BodyType::Static;
+    reg.Emplace<RigidBody2D>(e, rb);
     return e;
 }
 
-// Spawns a horizontal row of tiles: count tiles starting at pos, each 64px apart.
-inline void CreateWallRow(Registry& reg, ResourceManager* rm, Vec2 start, int count)
+// A straight wall of `count` 64×64 tiles starting at the tile centre `start`: one static body for
+// the whole run (no seams for characters to catch on), plus one sprite entity per tile.
+inline void CreateWallSegment(World& world, ResourceManager* rm, Vec2 start, int count, bool vertical)
 {
-    for (int i = 0; i < count; ++i)
-        CreateWall(reg, rm, {start.x + i * 64.f, start.y});
-}
+    const Vec2 step   = vertical ? Vec2{0.f, kWallTile} : Vec2{kWallTile, 0.f};
+    const Vec2 centre = start + step * ((count - 1) * 0.5f);
+    const Vec2 size   = vertical ? Vec2{kWallTile, kWallTile * count} : Vec2{kWallTile * count, kWallTile};
+    SpawnWallBody(world, centre, size);
 
-// Spawns a vertical column of tiles.
-inline void CreateWallColumn(Registry& reg, ResourceManager* rm, Vec2 start, int count)
-{
-    for (int i = 0; i < count; ++i)
-        CreateWall(reg, rm, {start.x, start.y + i * 64.f});
+    auto& reg = world.registry;
+    for (int i = 0; i < count; ++i) {
+        Entity tile = reg.CreateEntity();
+        reg.Emplace<Transform2D>(tile, start + step * float(i));
+        Sprite& spr = reg.Emplace<Sprite>(tile, rm->LoadTexture(Assets::TEX_WALL));
+        spr.origin  = {kWallTile * 0.5f, kWallTile * 0.5f};
+    }
 }
 
 } // namespace Zhenzhu

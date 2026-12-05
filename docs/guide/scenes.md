@@ -90,8 +90,8 @@ it. UI-only scenes (splash, menu) override `Update` and leave the World empty.
 Only the top scene gets `FixedUpdate`; a paused scene below an overlay doesn't simulate.
 
 Rendering: `World::FixedUpdate` calls `InterpolationSystem::Snapshot` first thing in every fixed step
-(don't call it yourself); pass `m_World.Alpha()` (= `Timer::GetAlpha()`) to `RenderSystem2D::Submit`. Entities with `Velocity2D` get
-an `Interpolation` component automatically and draw between their last two steps, so motion is smooth
+(don't call it yourself); pass `m_World.Alpha()` (= `Timer::GetAlpha()`) to `RenderSystem2D::Submit`. Box2D bodies get
+an `Interpolation` component when the body is created and draw between their last two steps, so motion is smooth
 at any refresh rate. A camera that follows an entity should follow
 `InterpolationSystem::Position(reg, e, alpha)`. `GameplayScene` is the reference.
 

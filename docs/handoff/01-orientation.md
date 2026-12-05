@@ -172,7 +172,7 @@ ServiceLocator::Get<ResourceManager>()->LoadTexture(Assets::TEX_PLAYER)
                         the one legal way for game code to obtain a texture.
 
 EventBus                low-frequency only (UI clicks, scene changes, state changes).
-                        High-frequency signalling uses polled components (Contacts, Sensor).
+                        High-frequency signalling uses polled components (PhysicsContacts, SensorOverlap).
 
 Scene                   owns its Registry, its systems, its camera, its pools.
                         SceneManager owns a stack of Scenes and the transition state machine.

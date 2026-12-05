@@ -54,7 +54,7 @@ index/build; keep its globs in sync when adding a directory. Android: `docs/guid
 4. **Components are pure data.** Logic lives in systems. Tags are empty structs.
 5. **No magic numbers.** Values come from `game/config/*.json` via the DBs; literals only as defaults.
 6. **EventBus is low-frequency only** (UI, scene changes). Collisions and per-frame work use the polled
-   `Contacts` / `Sensor` components — zero allocation.
+   `PhysicsContacts` / `SensorOverlap` components (Box2D) — zero allocation.
 7. **No raw `new`/`delete`.** `unique_ptr`, or a pool for anything with churn.
 8. **Engine stays generic.** No Player/Enemy/Bullet types in `engine/`. Adding a game feature must not
    require an engine edit — if it does, fix the engine's extension point.
@@ -90,7 +90,10 @@ Timer::Tick (dt ≤ 0.1 s) → InputManager::Update → AsyncManager::Flush
 Read "pressed this frame" input in `Update`, never in `FixedUpdate` (a frame has 0, 1 or 2+ steps).
 Systems live in the scene's `World` (`engine/world/`), registered once per phase in `OnEnter` with
 `m_World.Add<S>(Phase::…)`; pools are `m_World.pools`. See `docs/guide/ecs.md` § World.
-Anything the simulation moves draws interpolated: `Interpolation` component, `InterpolationSystem`.
+Anything the simulation moves draws interpolated: `Interpolation` component (added to every Box2D
+body), `InterpolationSystem`. The demo's fixed pipeline is `AddGameplaySystems`
+(`game/src/systems/GameplaySystems.hpp`): FixedControl Awareness → FSM → Control, FixedPhysics
+PhysicsStep, FixedContacts Hitbox, FixedGameplay Combat → Timer, FixedLate Projectile.
 
 ## Coordinate spaces — the usual source of bugs
 
@@ -117,8 +120,15 @@ handle draws the magenta fallback, never a reused GPU texture. Missing assets ar
 
 **Config:** `ServiceLocator::Get<DataManager>()->gameConfig.GetFloat("player.speed", 250.f)`.
 
-**Death:** `DamageOnContactSystem` applies `DealsDamage` through `Contacts`; at `hp <= 0` it calls
-`Health::onDied` (null = destroy). Pooled entities release themselves inside `onDied`.
+**Physics:** every moving thing is a Box2D body (`RigidBody2D` + `Collider2D`, layers by name from
+`game_config.json`); the body owns the position — move it with `Physics::SetVelocity / DriveVelocity /
+ApplyImpulse / Teleport`, never by writing `Transform2D`. Input and AI write `CharacterControl`
+(`game/src/movement/`). Guide: `docs/guide/physics.md`.
+
+**Combat / death:** game rules in `game/src/combat/` (`docs/guide/combat.md`): an active `Hitbox`
+touching a `Hurtbox` → `HitboxSystem` queues a hit → `CombatSystem` applies damage, knock-back impulse,
+i-frames, stun, hit-stop; at `hp <= 0` it calls `Health::onDied` (null = destroy). Pooled entities
+release themselves (`ReleaseBullet`).
 
 **Scenes:** `Switch` replaces, `Push` overlays (`OnPause` below), `Pop` resumes; the transition state
 machine applies the change at the animation midpoint.
@@ -136,8 +146,6 @@ call raylib GPU or audio functions off the main thread.
   (`Renderer2D`, `ResourceManager::ResolveTexture`) sees `Texture2D`.
 - `GameplayScene::Render` calls `BeginMode2D`/`EndMode2D` directly instead of `Renderer2D::BeginCamera`.
 - Input action names are magic strings, and `GetAction()` can return `nullptr` unchecked.
-- Box2D wrapper ready (`engine/physics/`, `PhysicsStepSystem`, guide `docs/guide/physics.md`), demo port
-  pending (physics step 5): the demo still resolves movement with `SolidCollisionSystem`.
 
 Full list with locations: `docs/handoff/02-rules.md` § Known deviations.
 

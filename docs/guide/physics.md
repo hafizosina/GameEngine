@@ -1,16 +1,11 @@
-# Physics (Box2D v3), Solid Collision & Sensors
+# Physics (Box2D v3)
 
-Two collision paths exist side by side until the demo is ported (physics step 5,
-`docs/design/physics-combat.md`):
-
-- **Box2D** (`engine/physics/`) — for every new body: real collision response, continuous collision
-  (no tunnelling), impulses, sensors, ray / shape queries, layers from JSON. Entities with a
-  `RigidBody2D` use it.
-- **The old custom systems** (`SolidCollisionSystem`, `CollisionSystem2D`, `SensorSystem`) — what the
-  demo's player, slimes, pellets and walls still use. Documented at the end; they go away in step 5.
-
-An entity is on one path or the other: never give a `RigidBody2D` entity a `SolidObject`, `IsTrigger`
-or `Sensor`. `MovementSystem2D` skips body entities, so `Velocity2D` on them does nothing.
+Every collision in the engine goes through Box2D (`engine/physics/`): real collision response,
+continuous collision (no tunnelling), impulses, sensors, ray / shape queries, layers from JSON. The
+demo's player, slimes, pellets and walls are all bodies (physics step 5, 2026-12-05); the old custom
+systems (`SolidCollisionSystem`, `CollisionSystem2D`, `SensorSystem`, `WallCollisionSystem`,
+`SolidObject`, `Contacts`, `Sensor`, `Velocity2D` / `MovementSystem2D`) are gone. Combat rules built on
+top of this live in the game: [combat.md](combat.md).
 
 You never include a Box2D header. Units are always **pixels, degrees, px/s**; the wrapper converts to
 metres (`pixelsPerMetre`, default 64 = one tile per metre).
@@ -96,7 +91,7 @@ Physics::SetVelocity(m_World, e, { 200.f, 0.f });     // works the same frame (c
 
 | `Collider2D` (Box2D fields) | Default | |
 |---|---|---|
-| `isSensor` | false | overlap events only, no response. `isTrigger` is the OLD systems' flag — Box2D ignores it |
+| `isSensor` | false | overlap events only, no response |
 | `enableSensorEvents` | true | sensors can see this shape (both sides need it) |
 | `layer`, `collidesWith` | 1, all | category / mask bits; set with `Layers().Apply(col, "name")` |
 | `friction`, `restitution`, `density` | 0, 0, 1 | |
@@ -115,6 +110,11 @@ float m = Physics::GetMass(world, e);
 ```
 
 All take `World&` or `PhysicsWorld2D&`. Entities without a `RigidBody2D` are ignored.
+
+**Controllers that set the velocity every step** use `Physics::DriveVelocity(world, e, v, step)`:
+it sets the velocity so the body moves at `v` at the end of the step despite its `linearDamping`
+(Box2D damps per sub-step: `v /= 1 + h·damping`). A plain `SetVelocity` on a damped body settles well
+below `v`. Damping then only acts on what the controller doesn't set — knock-back while it's suspended.
 
 **Changing a body after creation:** `reg.Raw().replace<RigidBody2D>(e, rb)` / `patch` (or replacing,
 removing or adding a `Collider2D`) rebuilds the body at the next step — velocity is lost. Writing a
@@ -209,95 +209,40 @@ caster, `includeSensors = false` for line of sight. Default = everything.
 F1 (Android: three-finger tap) draws every Box2D shape in world space through `b2World_Draw`, via
 `Scene::RenderDebugWorld` — `GameplayScene` wraps it in its camera. Sensors use Box2D's sensor colour,
 disabled bodies grey. `DebugDraw2D::DrawPhysics(renderer, physics)` draws it anywhere (inside your
-camera). `settings.json` `debug.drawCollisions` draws the old colliders and the Box2D shapes.
+camera). `settings.json` `debug.drawCollisions` draws the `Collider2D` outlines and the Box2D shapes.
+
+### How the demo uses it
+
+`GameplayScene::OnEnter` inits the world from `game_config.json` first (factories resolve layer names
+through it), then `AddGameplaySystems` (`game/src/systems/GameplaySystems.hpp`) registers the fixed
+pipeline — the same one the headless tests run (`tests/DemoFixture.hpp`):
+
+| Phase | System | Does |
+|---|---|---|
+| FrameInput | `ScriptSystem`, `SpawnSystem` | player input → `CharacterControl`, melee swing, pellet spawn requests |
+| FixedControl | `EnemySpawnerSystem` (scene), `AwarenessSystem`, `FSMSystem`, `ControlSystem` | spawn waves; AI sensing = `OverlapCircle` for the player layer; AI → `CharacterControl`; `CharacterControl` → `Physics::DriveVelocity` (skipped while `Stunned` / frozen) |
+| FixedPhysics | `PhysicsStepSystem` | Box2D step, contact / sensor events, body → `Transform2D` |
+| FixedContacts | `HitboxSystem` | active hitboxes × `PhysicsContacts` / `SensorOverlap` / melee query → hits |
+| FixedGameplay | `CombatSystem`, `TimerSystem` | damage, knock-back, i-frames, stun, hit-stop, deaths; pellet lifetimes |
+| FixedLate | `ProjectileSystem` | pellets with a contact this step go back to their pool |
+
+| Entity | Body | Layer | Notes |
+|---|---|---|---|
+| Player (`SpawnPlayerBody`) | dynamic circle r 24, fixed rotation, mass 1, damping 8 | `player` | `CharacterControl` (speed / runSpeed, accel = speed × 0.04, decel = speed × 0.09 per second — the pre-Box2D feel), `Hurtbox`, melee `Hitbox` + `MeleeArc` |
+| Slime (`SpawnSlimeBody`) | dynamic circle r 20, mass 0.8, damping 6 | `enemy` | FSM writes `CharacterControl`; `Awareness` (radius `detectionRadius`) instead of the old `Sensor`; no separation steering — Box2D keeps slimes apart; contact `Hitbox` |
+| Pellet (`SpawnPellet`) | dynamic **solid** `bullet` circle r 8, mass 0.01 | `playerAttack` | `PhysicsContacts`, `Projectile` (used up on first contact), `TimerComponent` lifetime, `Hitbox`. Solid, not a sensor: Box2D v3.2 sweeps solid shapes against everything but never sweeps a sensor shape, so a sensor pellet could skip thin walls |
+| Wall segment (`CreateWallSegment`) | one static box per straight run of 64 px tiles (no seams) + one sprite entity per tile | `world` | |
+
+All numbers come from `game_config.json` (`player.*`, `enemies.slime.*`, `bullet.*`, `combat.*`).
+The tilemap builds no bodies: the demo's only layer (`ground`, water included) is `walkable`, and
+nothing blocked on it before the port either. Solid tile layers → static bodies per chunk with merged
+rectangles is still design (`docs/design/physics-combat.md` §5).
+
+Entity factories are split: `Spawn*Body(World&, const GameConfigDB&, …)` builds the simulated part
+(no textures, no input — tests call it), `Create*` adds the sprite / script.
 
 ### Not done yet
 
-- **Step 5 — port the demo.** `GameplayScene` already inits the world and runs `PhysicsStepSystem`,
-  but no demo entity has a `RigidBody2D`. Player, slimes, pellets, walls and tilemap chunks become
-  bodies; `SolidCollisionSystem`, `CollisionSystem2D`, `SensorSystem`, `WallCollisionSystem`,
-  `SolidObject`, `Contacts` and `Sensor` go away (`DamageOnContactSystem` then reads
-  `PhysicsContacts`).
-- **Step 6 — combat.** Hitboxes / hurtboxes, `HitOnce`, knock-back, i-frames, stun, control: game
-  rules in `game/src/combat/` on top of the mechanisms above.
-- No joints, chain shapes, compound colliders or character mover yet.
-
----
-
-## Old path — kept until physics step 5
-
-### Trigger contacts — `Contacts` (CollisionSystem2D)
-
-```cpp
-for (auto [e, contacts] : m_Registry.View<IsTrigger, Contacts>().each()) {
-    for (int i = 0; i < contacts.count; ++i) {
-        entt::entity other = contacts.entities[i];
-        // handle overlap
-    }
-}
-```
-
-`Contacts::MAX` is 16 — raise it in `Contacts.hpp` if a zone can touch more simultaneously.
-`Collider2D::isTrigger` marks the trigger for this path.
-
-### SolidObject — layer-based collision (no Box2D)
-
-Use `SolidObject` + `Collider2D` for entities that block movement without Box2D.
-
-```cpp
-#include "ecs/components/SolidObject.hpp"
-#include "ecs/components/Collider2D.hpp"
-
-// Player (layer=Player, collides with World+Enemy)
-m_Registry.Emplace<SolidObject>(player, SolidObject{ .layer=0x02, .mask=0x01|0x04 });
-m_Registry.Emplace<Collider2D>(player, ColliderShape::Circle, Vec2{24.f, 24.f});
-m_Registry.Emplace<Velocity2D>(player);   // Velocity2D = "dynamic" entity
-
-// Wall (layer=World, static — no Velocity2D)
-m_Registry.Emplace<SolidObject>(wall, SolidObject{ .layer=0x01, .mask=0x00 });
-m_Registry.Emplace<Collider2D>(wall, ColliderShape::Box, Vec2{64.f, 64.f});
-```
-
-| Bit | Meaning |
-|---|---|
-| `0x01` | World / terrain |
-| `0x02` | Player |
-| `0x04` | Enemy |
-| `0x08` | Projectile |
-
-`SolidCollisionSystem` runs **after** `MovementSystem2D`. Dynamic entities are pushed out of
-static ones; two dynamic entities split the overlap.
-
-### Sensor — proximity detection for AI
-
-```cpp
-#include "ecs/components/Sensor.hpp"
-#include "ecs/systems/SensorSystem.hpp"
-
-// Give an enemy a 400 px detection radius
-Sensor sensor;
-sensor.shape = ColliderShape::Circle;
-sensor.size  = { 400.f, 400.f };
-m_Registry.Emplace<Sensor>(enemy, sensor);
-
-// SensorSystem (Phase::FixedControl) fills hits; read them:
-const auto& s = m_Registry.Get<Sensor>(enemy);
-for (int i = 0; i < s.hitCount; ++i) {
-    if (m_Registry.Has<IsPlayer>(s.hits[i])) { /* player in range */ }
-}
-```
-
-Or use `AIBehaviors` helpers — see [ai.md](ai.md):
-
-```cpp
-// FSM transition: Wander → Chase when player enters sensor
-fsm.AddTransition({ WANDER, CHASE,
-    AIBehaviors::TagInSensor<IsPlayer>
-});
-
-// Chase onUpdate: find and seek the sensed player
-[](entt::registry& r, Entity e, float dt) {
-    AIBehaviors::FindInSensor<IsPlayer>(r, e);
-    AIBehaviors::SeekTarget(r, e, dt, runSpeed);
-}
-```
+- Tilemap bodies (solid tile layers → static boxes per chunk, greedy-merged).
+- No joints, chain shapes, compound colliders (one shape per body, so a hurtbox is the body's own
+  shape) or character mover yet.

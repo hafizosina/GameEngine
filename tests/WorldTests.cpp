@@ -5,7 +5,6 @@
 #include "scene/SceneManager.hpp"
 #include "ecs/components/Interpolation.hpp"
 #include "ecs/components/Transform2D.hpp"
-#include "ecs/components/Velocity2D.hpp"
 #include "pool/ObjectPool.hpp"
 #include <string>
 #include <vector>
@@ -205,11 +204,11 @@ TEST(World_InterpolationSnapshotRunsBeforeFixedControl) {
     World w;
     Entity e = w.registry.CreateEntity();
     w.registry.Emplace<Transform2D>(e, Transform2D{ Vec2{ 5.f, 0.f } });
-    w.registry.Emplace<Velocity2D>(e);
+    w.registry.Emplace<Interpolation>(e);    // a body-less mover opts in itself
     auto& m = w.Add<Mover>(Phase::FixedControl, Mover{ e });
 
     w.FixedUpdate(0.1f);
-    CHECK(m.hadInterp);                       // snapshot gave the new mover an Interpolation
+    CHECK(m.hadInterp);
     CHECK_EQ(m.prevSeen.x, 5.f);
     CHECK_EQ(w.registry.Get<Interpolation>(e).prevPos.x, 5.f);
 

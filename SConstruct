@@ -134,6 +134,8 @@ env.Append(CPPPATH=[
     'vendor/raylib/src',
     'vendor/box2d/include'
 ])
+if app == 'tests':
+    env.Append(CPPPATH=['game/src'])   # tests build the demo's entities headless (DemoTests.cpp)
 
 if platform == 'linux':
     # Library directories (Linux only — Android uses Replace above)
