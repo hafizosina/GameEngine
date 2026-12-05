@@ -334,8 +334,12 @@ void Renderer2D::DrawTexturedMesh(Texture2D tex, const MeshVertex* verts, int ve
     // rlgl culls back faces. Front-facing on screen (y down) = negative signed area, so each
     // triangle is emitted in that winding: flipped (scale.x < 0) or mirrored parts still draw.
     rlCheckRenderBatchLimit(indexCount);
+    // rlgl 5.0: rlBegin with a new mode resets the draw's texture to the default one, and
+    // rlSetTexture opening a new draw does not set its mode. Texture → mode → texture leaves the
+    // current draw as {RL_TRIANGLES, tex} in every case (and is a no-op when it already is).
     rlSetTexture(tex.id);
     rlBegin(RL_TRIANGLES);
+    rlSetTexture(tex.id);
     rlColor4ub(c.r, c.g, c.b, c.a);
     for (int i = 0; i + 2 < indexCount; i += 3) {
         const int i0 = indices[i], i1 = indices[i + 1], i2 = indices[i + 2];
