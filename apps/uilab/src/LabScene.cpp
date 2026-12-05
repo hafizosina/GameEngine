@@ -242,7 +242,10 @@ void LabScene::LogPointerEvents() {
 // Steps run one per frame. Synthetic fingers go through PointerTracker::PushRaw, the same
 // entry the Android input hook uses, so dispatch, capture and the widgets run for real.
 
-namespace { enum { kDown = 0, kMove = 1, kUp = 2 }; }
+namespace {
+enum { kDown = 0, kMove = 1, kUp = 2 };
+constexpr float kFxSpacing = 150.f;   // Effects Lab: coin spacing on the stage (EffectsLabTest.cpp kSpacing)
+}
 
 Vec2 LabScene::CenterOf(const std::string& name) {
     UINode* n = m_Canvas.FindByName(name);
@@ -584,6 +587,55 @@ void LabScene::BuildSelfTest() {
     down(0, "rig_bones"); wait(2); up(0, "rig_bones"); wait(3);
     at([this] { Expect("Bones toggles the overlay", "bones overlay", "off"); });
     shot("rig_nobones");
+
+    // 18. Effects Lab: tween core + effect components through RenderSystem2D. Effects run on real
+    //     frame time, so the waits below are generous (a 0.2 s flash is ~12 frames at 60 fps).
+    go(17);
+    at([this] { Expect("coin texture loads", "coin texture", "64x64"); });
+    at([this] { Expect("every easing hits 0 and 1 exactly", "ease endpoints exact", "17/17"); });
+    at([this] { Expect("monotonic easings never go back", "ease monotonic", "12/12"); });
+    at([this] { Expect("shake is deterministic per seed and rests at 0", "shake replay",
+                       "same, other seed differs, rests at 0"); });
+    at([this] { Expect("three coins drawn", "sprites drawn", "3"); });
+    down(0, "fx_stage", { -kFxSpacing, 0.f }); wait(1);
+    at([this] { Expect("tap flashes the coin", "flashing now", "1"); });
+    up(0, "fx_stage", { -kFxSpacing, 0.f }); wait(1);
+    at([this] { Expect("the flash is drawn", "flashes drawn", "1"); });
+    wait(30);
+    at([this] { Expect("the flash ends once", "flashes ended", "1"); });
+    at([this] { Expect("...and is removed", "flashing now", "0"); });
+    for (float x : { -kFxSpacing, 0.f, kFxSpacing }) {
+        down(0, "fx_stage", { x, 0.f }); wait(1); up(0, "fx_stage", { x, 0.f });
+    }
+    wait(1);
+    shot("fx_flash");
+    at([this] { Expect("each coin flashes on its own", "coin taps", "4"); });
+    wait(30);
+    at([this] { Expect("every flash ends exactly once", "flashes ended", "4"); });
+    down(0, "fx_stage", { kFxSpacing * 0.5f, 80.f }); wait(1); up(0, "fx_stage", { kFxSpacing * 0.5f, 80.f }); wait(2);
+    at([this] { Expect("a tap between coins flashes nothing", "coin taps", "4"); });
+    down(0, "fx_fade_out"); wait(1); up(0, "fx_fade_out"); wait(40);
+    at([this] { Expect("fade out reaches 0 and stays", "alpha (middle coin)", "0.00"); });
+    down(0, "fx_fade_in"); wait(1); up(0, "fx_fade_in"); wait(40);
+    at([this] { Expect("fade in returns to 1", "alpha (middle coin)", "1.00"); });
+    down(0, "fx_blink"); wait(1); up(0, "fx_blink"); wait(5);
+    at([this] { Expect("blink runs", "blinking", "yes"); });
+    wait(80);
+    at([this] { Expect("blink ends", "blinking", "no"); });
+    at([this] { Expect("blink ends visible", "blink ended visible", "yes"); });
+    down(0, "fx_pop"); wait(1); up(0, "fx_pop"); wait(3);
+    at([this] { Expect("pop runs (render-only transform)", "popping", "yes"); });
+    wait(40);
+    at([this] { Expect("pop is removed at the end", "popping", "no"); });
+    down(0, "fx_shake"); wait(1); up(0, "fx_shake"); wait(3);
+    shot("fx_shake");
+    at([this] { ExpectTrue("shake adds trauma", std::atof(StatOf("shake trauma").c_str()) > 0.f,
+                           "trauma " + StatOf("shake trauma")); });
+    at([this] { Expect("shake bounded by maxOffset", "shake within limit", "yes"); });
+    wait(120);
+    at([this] { Expect("shake decays to zero", "shake trauma", "0.00"); });
+    at([this] { Expect("...and the stage is back at rest", "shake offset", "0.0, 0.0"); });
+    shot("fx_rest");
 
     // Done
     at([this] {
