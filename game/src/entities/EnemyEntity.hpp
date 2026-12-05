@@ -6,12 +6,13 @@
 #include "ecs/components/RigidBody2D.hpp"
 #include "ecs/components/PhysicsContacts.hpp"
 #include "ecs/components/Health.hpp"
-#include "ecs/components/DealsDamage.hpp"
 #include "ecs/components/Tags.hpp"
 #include "ecs/components/FiniteStateMachine.hpp"
 #include "ai/AIBehaviors.hpp"
 #include "ai/Awareness.hpp"
 #include "movement/CharacterControl.hpp"
+#include "combat/CombatComponents.hpp"
+#include "combat/CombatConfig.hpp"
 #include "resources/ResourceManager.hpp"
 #include "data/DataManager.hpp"
 #include "data/GameConfigDB.hpp"
@@ -26,7 +27,7 @@ struct EnemyAI {
 };
 
 // The simulated part of a slime: a dynamic circle on layer "enemy", an FSM that writes
-// CharacterControl, and Awareness of the player for sensing. No rendering: headless tests build it.
+// CharacterControl, Awareness of the player for sensing, a Hurtbox and a contact Hitbox. No rendering: headless tests build it.
 inline Entity SpawnSlimeBody(World& world, const GameConfigDB& cfg, Vec2 pos)
 {
     auto& reg = world.registry;
@@ -34,7 +35,6 @@ inline Entity SpawnSlimeBody(World& world, const GameConfigDB& cfg, Vec2 pos)
     float walkSpeed      = cfg.GetFloat("enemies.slime.walkSpeed",       60.f);
     float runSpeed       = cfg.GetFloat("enemies.slime.runSpeed",        130.f);
     int   health         = cfg.GetInt  ("enemies.slime.health",          30);
-    int   damage         = cfg.GetInt  ("enemies.slime.damage",          3);
     float detectionRange = cfg.GetFloat("enemies.slime.detectionRadius", 200.f);
 
     Entity e = reg.CreateEntity();
@@ -45,7 +45,16 @@ inline Entity SpawnSlimeBody(World& world, const GameConfigDB& cfg, Vec2 pos)
                                                       cfg.GetFloat("enemies.slime.decel", 0.f)});
     reg.Emplace<IsEnemy>(e);
     reg.Emplace<Health>(e, Health{health, health, {}});
-    reg.Emplace<DealsDamage>(e, DealsDamage{damage, layers.Bit("player")});
+    reg.Emplace<Hurtbox>(e, LoadHurtbox(cfg, "slime"));
+
+    // Contact damage: the slime's own body is an always-on hitbox against the player. Repeats are
+    // gated by the player's i-frames, not HitOnce (a slime pressing on the player keeps hurting).
+    Hitbox contact;
+    contact.params            = LoadHitParams(cfg, "slimeContact");
+    contact.targets           = layers.Bit("player");
+    contact.alwaysActive      = true;
+    contact.oncePerActivation = false;
+    reg.Emplace<Hitbox>(e, contact);
 
     // Sensing: a physics overlap query for the player only (AwarenessSystem).
     Awareness& aware = reg.Emplace<Awareness>(e);

@@ -9,7 +9,6 @@
         "linearDamping": 8.0,
         "jumpForce": 400.0,
         "health": 100,
-        "damage": 30,
         "shotgun": {
             "pellets": 3,
             "spread": 1
@@ -20,7 +19,6 @@
             "walkSpeed": 60.0,
             "runSpeed": 200.0,
             "health": 30,
-            "damage": 10,
             "detectionRadius": 400.0,
             "radius": 20.0,
             "mass": 0.8,
@@ -39,7 +37,6 @@
     "bullet": {
         "speed": 500.0,
         "lifetime": 1.5,
-        "damage": 10,
         "radius": 8.0,
         "mass": 0.01
     },
@@ -56,6 +53,16 @@
     },
     "game": {
         "winScore": 10
+    },
+    "combat": {
+        "pellet":       { "damage": 10, "knockback": 220.0, "hitStop": 0.04, "stun": 0.25 },
+        "slimeContact": { "damage": 10, "knockback": 450.0, "hitStop": 0.06, "stun": 0.2 },
+        "melee": {
+            "damage": 20, "knockback": 400.0, "hitStop": 0.08, "stun": 0.35,
+            "reach": 72.0, "arcDegrees": 120.0, "activeTime": 0.12, "cooldown": 0.35
+        },
+        "player": { "invulnerability": 0.6 },
+        "slime":  { "invulnerability": 0.0 }
     },
     "physics": {
         "pixelsPerMetre": 64.0,

@@ -6,10 +6,11 @@
 #include "ecs/components/Collider2D.hpp"
 #include "ecs/components/RigidBody2D.hpp"
 #include "ecs/components/PhysicsContacts.hpp"
-#include "ecs/components/DealsDamage.hpp"
 #include "ecs/components/Tags.hpp"
 #include "ecs/components/TimerComponent.hpp"
 #include "systems/ProjectileSystem.hpp"
+#include "combat/CombatComponents.hpp"
+#include "combat/CombatConfig.hpp"
 #include "resources/ResourceManager.hpp"
 #include "data/DataManager.hpp"
 #include "data/GameConfigDB.hpp"
@@ -53,7 +54,6 @@ inline Bullet* SpawnPellet(World& world, const GameConfigDB& cfg, ObjectPool<Bul
     auto& reg      = world.registry;
     float speed    = cfg.GetFloat("bullet.speed",    500.f);
     float lifetime = cfg.GetFloat("bullet.lifetime", 1.5f);
-    int   damage   = cfg.GetInt  ("bullet.damage",   10);
 
     Bullet* obj = pool->Acquire();
     Entity  e   = obj->entity = reg.CreateEntity();
@@ -61,7 +61,14 @@ inline Bullet* SpawnPellet(World& world, const GameConfigDB& cfg, ObjectPool<Bul
     reg.Emplace<PooledBullet>(e, PooledBullet{pool, obj});
     reg.Emplace<Transform2D>(e, pos);
     reg.Emplace<IsBullet>(e);
-    reg.Emplace<DealsDamage>(e, DealsDamage{damage, world.physics.Layers().Bit("enemy")});
+
+    // Hits the first enemy it touches, once, pushing it along the shot.
+    Hitbox hb;
+    hb.params       = LoadHitParams(cfg, "pellet");
+    hb.targets      = world.physics.Layers().Bit("enemy");
+    hb.alwaysActive = true;
+    hb.knockDir     = dir;
+    reg.Emplace<Hitbox>(e, hb);
     reg.Emplace<Projectile>(e, Projectile{&ReleaseBullet});
     reg.Emplace<TimerComponent>(e, TimerComponent{.timeLeft = lifetime, .onTimeout = &ReleaseBullet});
 
