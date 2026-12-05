@@ -23,7 +23,7 @@ enum class Phase : uint8_t {
     // fixed step, in this order
     FixedControl,    // intent → velocity (player control, AI steering)
     FixedPhysics,    // movement / physics step   (PhysicsWorld2D::Step once it exists)
-    FixedContacts,   // collision → Contacts / SensorOverlap
+    FixedContacts,   // read PhysicsContacts / SensorOverlap
     FixedGameplay,   // combat, damage, timers, spawn waves
     FixedLate,       // cleanup, despawn
     // once per frame, in this order
@@ -78,7 +78,8 @@ public:
 };
 ```
 
-`GameplayScene` after the change:
+`GameplayScene` after the change (as sketched; the collision systems below were replaced by Box2D in
+physics step 5 — the current list is `AddGameplaySystems`, `docs/handoff/04-game-layer.md`):
 
 ```cpp
 void GameplayScene::OnEnter() {

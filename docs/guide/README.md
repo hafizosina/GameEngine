@@ -23,7 +23,8 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | [rendering.md](rendering.md) | Drawing, camera follow/shake, coordinate conversion |
 | [audio.md](audio.md) | Sound effects, music, bus volumes |
 | [ui.md](ui.md) | All widgets, FlexLayout, anchors, UICanvas subclass |
-| [physics.md](physics.md) | Box2D bodies, SolidObject/Collider2D, Sensor |
+| [physics.md](physics.md) | Box2D bodies, layers, contacts, sensors, queries, hit-stop; how the demo uses them |
+| [combat.md](combat.md) | Game-side combat rules: hitboxes, hurtboxes, knock-back, i-frames, stun, hit-stop, adding an attack |
 | [events.md](events.md) | EventBus, custom events, async loading, object pooling |
 | [debug.md](debug.md) | F1-F5 overlays, FrameProfiler, DebugDraw2D |
 | [tilemap.md](tilemap.md) | Tilemap layers, terrain registration, autotiling, rendering, tile promotion (hybrid ECS) |
@@ -49,8 +50,9 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | Show HP in a HUD | [ui.md](ui.md) — UICanvas subclass |
 | Play a sound on hit | [audio.md](audio.md) |
 | Make the camera follow + shake | [rendering.md](rendering.md) |
-| Add walls that block movement | [physics.md](physics.md) — SolidObject |
-| Detect enemies in a radius | [physics.md](physics.md) — Sensor |
+| Add walls that block movement | [physics.md](physics.md) — Creating a body (static) |
+| Detect enemies in a radius | [physics.md](physics.md) — Queries (`OverlapCircle`; the demo's `Awareness`) |
+| Add an attack / make something hurt | [combat.md](combat.md) |
 | Load a texture without blocking | [events.md](events.md) — Async loading |
 | Draw debug collider overlays | [debug.md](debug.md) |
 | Set up a tilemap with terrain blending | [tilemap.md](tilemap.md) |

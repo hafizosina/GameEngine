@@ -7,7 +7,10 @@
 
 ## 1. Spatial hash broadphase
 
-`CollisionSystem2D` and `SensorSystem` both do O(n²) pair tests. With 50 enemies, 60 pooled bullets and
+> **Obsolete for collision (2026-12-05):** `CollisionSystem2D` and `SensorSystem` were deleted with the
+> Box2D port; Box2D's dynamic-tree broadphase does this job. Kept for non-physics proximity queries.
+
+`CollisionSystem2D` and `SensorSystem` both did O(n²) pair tests. With 50 enemies, 60 pooled bullets and
 50 wall tiles that is already thousands of tests per frame, and the target is colony-sim scale.
 
 Per frame:

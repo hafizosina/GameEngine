@@ -25,39 +25,34 @@ Use `FiniteStateMachine` for anything with discrete modes (Idle, Chase, Attack, 
 #include "ecs/components/FiniteStateMachine.hpp"
 #include "ai/AIBehaviors.hpp"   // game layer: game/src/ai/
 
-constexpr StateID IDLE  = 0;
-constexpr StateID CHASE = 1;
+constexpr StateID WANDER = 0;
+constexpr StateID CHASE  = 1;
 
 FiniteStateMachine fsm;
 
-fsm.AddState({ IDLE, "Idle",
-    [](entt::registry& r, Entity e, float) { r.get<Velocity2D>(e).linear = {0,0}; },
-    nullptr, nullptr
-});
-
-fsm.AddState({ CHASE, "Chase",
-    nullptr,
-    [speed](entt::registry& r, Entity e, float dt) {
-        AIBehaviors::SeekTarget(r, e, dt, speed);
-        AIBehaviors::Separate<IsEnemy>(r, e, 60.f, 80.f);
-    },
+fsm.AddState({ WANDER, "Wander", nullptr,
+    [](entt::registry& r, Entity e, float dt) { AIBehaviors::Wander(r, e, dt, walkSpeed); },
     nullptr
 });
-
-fsm.AddTransition({ IDLE, CHASE,
-    [aggro](entt::registry& r, Entity e, float) {
-        AIBehaviors::FindNearest<IsPlayer>(r, e);
-        return AIBehaviors::WithinTargetRange(r, e, 0.f);
-    }
+fsm.AddState({ CHASE, "Chase", nullptr,
+    [](entt::registry& r, Entity e, float dt) { AIBehaviors::SeekFirst<IsPlayer>(r, e, dt, runSpeed); },
+    nullptr
 });
+fsm.AddTransition({ WANDER, CHASE, [](entt::registry& r, Entity e, float dt) {
+    return  AIBehaviors::TagSeen<IsPlayer>(r, e, dt); } });
+fsm.AddTransition({ CHASE, WANDER, [](entt::registry& r, Entity e, float dt) {
+    return !AIBehaviors::TagSeen<IsPlayer>(r, e, dt); } });
 
 m_Registry.Emplace<FiniteStateMachine>(entity, std::move(fsm));
 ```
 
+AI never moves a body itself: it writes `CharacterControl` (`game/src/movement/`), and
+`ControlSystem` turns that into velocity. Register in this order (the demo's `AddGameplaySystems`):
+
 ```cpp
-// In scene Update (before MovementSystem):
-m_FSMSystem.Update(m_Registry, dt);
-m_MoveSys.Update(m_Registry, dt);
+m_World.Add<AwarenessSystem>(Phase::FixedControl);   // sensing first
+m_World.Add<FSMSystem>      (Phase::FixedControl);   // decide
+m_World.Add<ControlSystem>  (Phase::FixedControl);   // move
 ```
 
 **Tips**
@@ -98,8 +93,7 @@ m_Registry.Emplace<GOAPAgent>(entity, std::move(agent));
 ```
 
 ```cpp
-m_GOAPSystem.Update(m_Registry, dt);
-m_MoveSys.Update(m_Registry, dt);
+m_World.Add<GOAPSystem>(Phase::FixedControl);   // before ControlSystem
 ```
 
 ---
@@ -122,7 +116,7 @@ agent.AddAction({
         return 1.f - std::clamp(dist / 400.f, 0.f, 1.f);
     },
     /*onUpdate*/[speed](entt::registry& r, Entity e, float dt) {
-        AIBehaviors::SeekTarget(r, e, dt, speed);
+        AIBehaviors::SeekFirst<IsPlayer>(r, e, dt, speed);
     },
     nullptr, nullptr
 });
@@ -131,8 +125,7 @@ m_Registry.Emplace<UtilityAIAgent>(entity, std::move(agent));
 ```
 
 ```cpp
-m_UtilSys.Update(m_Registry, dt);
-m_MoveSys.Update(m_Registry, dt);
+m_World.Add<UtilityAISystem>(Phase::FixedControl);   // before ControlSystem
 ```
 
 ---
@@ -144,27 +137,18 @@ All methods are `static`. Pass them directly into FSM / GOAP / Utility `onUpdate
 ```cpp
 #include "ai/AIBehaviors.hpp"   // game layer: game/src/ai/
 
-// Move toward Target component at speed px/s
-AIBehaviors::SeekTarget(reg, entity, dt, speed);
+// Steer toward the first seen entity with Tag (stops within arrivalRadius / when none is seen)
+AIBehaviors::SeekFirst<IsPlayer>(reg, entity, dt, speed, /*arrivalRadius*/ 5.f);
 
-// Wander: pick a random direction, change it every ~2 seconds
+// Wander: pick a random direction, change it every WanderBehavior::changeEvery seconds
 AIBehaviors::Wander(reg, entity, dt, speed);
 
-// Returns true if entity is within its Target.radius
-AIBehaviors::WithinTargetRange(reg, entity, dt);
-
-// Returns true if any Sensor hit has the given tag (FSM condition)
-AIBehaviors::TagInSensor<IsPlayer>(reg, entity, dt);
-
-// Set Target to the first Sensor hit that has the given tag
-AIBehaviors::FindInSensor<IsPlayer>(reg, entity);
-
-// Set Target to nearest entity with given tag (full registry scan — O(n))
-AIBehaviors::FindNearest<IsPlayer>(reg, entity);
-
-// Steer away from same-tag neighbours within radius, weighted by distance
-AIBehaviors::Separate<IsEnemy>(reg, entity, /*radius*/ 60.f, /*strength*/ 80.f);
+// FSM condition: true if any seen entity has the tag
+AIBehaviors::TagSeen<IsPlayer>(reg, entity, dt);
 ```
 
-> `Separate` uses Sensor hits when available, otherwise falls back to O(n²) scan.  
-> `FindNearest` is always O(n) — prefer `FindInSensor` when the entity has a Sensor component.
+Steering writes `CharacterControl { desiredDir, maxSpeed }`. Sensing reads `Awareness`
+(`game/src/ai/Awareness.hpp`): `{ radius, filter }` set at spawn (e.g.
+`filter = layers.Only({"player"})`), `seen[8]` filled every fixed step by `AwarenessSystem` with a
+Box2D `OverlapCircle`. There is no separation steering any more: bodies can't overlap, Box2D pushes
+them apart.

@@ -29,7 +29,8 @@ How to use the engine that exists today. One file per subsystem.
 | [rendering](guide/rendering.md) | Drawing, camera, coordinate spaces |
 | [audio](guide/audio.md) | Sound, music, bus volumes |
 | [ui](guide/ui.md) | Widgets, layout, canvas |
-| [physics](guide/physics.md) | Box2D bodies, SolidObject, Sensor |
+| [physics](guide/physics.md) | Box2D bodies, contacts, sensors, queries |
+| [combat](guide/combat.md) | Demo combat rules: hitbox / hurtbox, knock-back, i-frames, stun, hit-stop |
 | [events](guide/events.md) | EventBus, async loading, object pools |
 | [tilemap](guide/tilemap.md) | Layers, terrain, autotiling, walkability, tile promotion |
 | [debug](guide/debug.md) | F1–F5 overlays, profiler |

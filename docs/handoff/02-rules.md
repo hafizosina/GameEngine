@@ -48,7 +48,7 @@ struct Health { int current, max; void TakeDamage(int d) { current -= d; } };
 struct Health { int current; int max; std::function<void(entt::entity, Registry&)> onDied; };
 ```
 Small inline helpers that only touch the struct's own fields are tolerated (`SpawnQueue::Push`,
-`Contacts::Add`, `Sensor::Contains`) — they are storage manipulation, not game logic. Tag components are
+`PhysicsContacts::IsTouching`, `HitOnce::TryAdd`) — they are storage manipulation, not game logic. Tag components are
 empty structs.
 
 ### 5. Data-driven — no magic numbers
@@ -62,8 +62,9 @@ float speed = dm->gameConfig.GetFloat("player.speed", 250.f);
 ### 6. `EventBus` is for low-frequency events only
 It stores `std::any` and heap-allocates per publish. Fine for UI clicks, scene changes, achievement
 unlocks. **Never** for collisions, per-frame ECS work, or anything in the render loop. High-frequency
-signalling is done with polled components instead — `Contacts` (who am I touching this frame) and
-`Sensor` (what is in my detection radius), both fixed-size arrays with zero allocation.
+signalling is done with polled components instead — `PhysicsContacts` (who am I touching this step) and
+`SensorOverlap` (what is inside my sensor), both fixed-size arrays with zero allocation, written by
+`PhysicsStepSystem`.
 
 ### 7. Smart pointers and pools — no raw `new`/`delete`
 `unique_ptr` for exclusive ownership (scenes, transitions, UI nodes use `shared_ptr`/`weak_ptr` for the
@@ -136,7 +137,7 @@ The single generalised mechanism (it replaced a per-use-case `ShootIntent`). See
 the worked shotgun example and `06-backlog.md` for why it is shaped this way.
 
 ### Death — `Health::onDied`
-`DamageOnContactSystem` applies `DealsDamage` to `Health` through `Contacts`. When `current <= 0` it
+The demo's `CombatSystem` (`game/src/combat/`) applies queued hits to `Health`. When `current <= 0` it
 copies the `onDied` callback (safe even if the entity is destroyed inside the call) and invokes it; a
 null `onDied` means "just destroy me". Pooled entities release themselves back to their pool inside
 `onDied`. There is deliberately no `DestroyOnDeath` tag.
@@ -162,4 +163,4 @@ bearing. Fix them deliberately or not at all, but know they are there.
 | 4 | **Input action names are magic strings.** `input->GetAction("move_up")->IsDown()` — there is no `ActionIDs.hpp` equivalent to `AssetIDs.hpp`, and `GetAction` returns a raw `const InputAction*` that game code dereferences without a null check. | `game/src/entities/PlayerEntity.hpp` | A missing/renamed keybind is a silent null dereference at runtime. Adding a game-layer `Actions::MOVE_UP` header plus a null-safe accessor is ~20 minutes and removes a whole class of crash. |
 | 5 | **`engine/utils/Events.hpp` still forces an engine edit to add a game event type.** | `engine/utils/Events.hpp` | Directly contradicts rule 8, and is called out in rule 11 of `docs/rules.md`. The other three offenders named in that note have already been moved to the game layer; this is the last one. |
 | 6 | ~~Dead stub headers.~~ **Resolved:** `engine/ecs/systems/PhysicsSystem2D.hpp` and all of `engine/physics/` were deleted with the Box2D v3 upgrade. | — | — |
-| 7 | **Box2D is not used yet.** Box2D 3.2.0 is vendored and compiled, but the 2.4 wrapper (`PhysicsWorld2D` / `PhysicsSystem2D`) was deleted and the v3 wrapper is not written; the demo resolves movement through `SolidCollisionSystem` (penetration push-out) and `CollisionSystem2D` (polled `Contacts`). | `engine/ecs/systems/` | Planned replacement: `docs/design/physics-combat.md` §3. |
+| 7 | ~~Box2D is not used yet.~~ **Resolved (physics steps 3–6, 2026-12-05):** the v3 wrapper is `engine/physics/`, every demo entity is a body, and the custom collision systems were deleted. | — | — |

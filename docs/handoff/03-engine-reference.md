@@ -225,15 +225,10 @@ while systems take `Registry&`.
 | Component | Fields |
 |---|---|
 | `Transform2D` | `position`, `rotation`, `scale` |
-| `Velocity2D` | `linear` (`Vec2`), angular |
 | `Health` | `current`, `max`, `std::function<void(entt::entity, Registry&)> onDied` |
-| `DealsDamage` | `int amount` |
 | `Sprite` | `TextureHandle texture`, `src` (`{0,0,0,0}` = whole texture), `origin`, `rotation`, `scale`, `tint`, `flipX/Y`, `visible` |
 | `Animator` | frames, currentFrame, frameTimer, fps |
-| `Collider2D` | `ColliderShape shape {Box,Circle}`, `size` (Box: w/h, Circle: `size.x` = radius), `offset`, `isTrigger` (old systems), `debugColor`; Box2D only: `isSensor`, `enableSensorEvents`, `layer`, `collidesWith`, `friction`, `restitution`, `density` |
-| `SolidObject` | `uint32_t layer`, `uint32_t mask`, `CollidesWith(other)` |
-| `Contacts` | `entt::entity entities[16]`, `count`, `Add/Clear/Has` — **polled collision output** |
-| `Sensor` | shape, `size`, `offset`, `entt::entity hits[32]`, `hitCount`, `Add/Clear/Contains` |
+| `Collider2D` | `ColliderShape shape {Box,Circle}`, `size` (Box: w/h, Circle: `size.x` = radius), `offset`, `debugColor`, `isSensor`, `enableSensorEvents`, `layer`, `collidesWith`, `friction`, `restitution`, `density` |
 | `SpawnQueue` | `typeId`, `Entry{origin,direction} entries[8]`, `count`, `Push/Clear` |
 | `TimerComponent` | `timeLeft`, `onTimeout(registry, entity)`, `repeat`, `duration` |
 | `Script` | `std::function<void(entt::registry&, Entity, float dt)> update` |
@@ -246,7 +241,7 @@ while systems take `Registry&`.
 | `SensorOverlap` | `entered[8]`, `exited[8]` (per step), `inside[16]` (kept), counts, `IsInside` — Box2D sensor overlaps |
 | `TimeScale` | `scale` (0..1; velocity scaled around each step, momentum kept), engine scratch |
 | `AudioSource` | sound ref, volume, autoPlay |
-| `Tags` | `IsPlayer IsEnemy IsWall IsDead IsGrounded IsTrigger IsStatic IsBullet IsParticle` |
+| `Tags` | `IsPlayer IsEnemy IsWall IsDead IsGrounded IsStatic IsBullet IsParticle` |
 
 FSM detail:
 ```cpp
@@ -266,21 +261,20 @@ struct FSMTransition { StateID from /*FSM_NULL_STATE = any*/, to; FSMCondition c
 | `ScriptSystem` | `Update(Registry&, float)` | calls every `Script::update` |
 | `TimerSystem` | `Update(Registry&, float)` | counts down `TimerComponent`, fires `onTimeout`, repeats if asked |
 | `SpawnSystem` | `Register(int typeId, Handler)` + `Update(Registry&)` | drains each `SpawnQueue` into the handler registered for its `typeId`, then `Clear()`s it. `using Handler = std::function<void(Registry&, entt::entity, Vec2 origin, Vec2 dir)>` |
-| `SensorSystem` | `Update(Registry&)` | fills `Sensor::hits` with everything overlapping the sensor shape |
 | `FSMSystem` | `Update(Registry&, float)` | drives `FiniteStateMachine` |
 | `GOAPSystem` | `Update(Registry&, float)` | picks the highest-priority satisfiable goal, then the cheapest valid action |
 | `UtilityAISystem` | `Update(Registry&, float)` | scores all actions, switches only past the hysteresis threshold / cooldown |
-| `MovementSystem2D` | `Update(Registry&, float)` | `Transform2D += Velocity2D * dt` (entities without `PhysicsBody`) |
 | `PhysicsStepSystem` | `Update(World&, float)` | `world.physics.Step(step)` + `SyncTransforms()`; register in `FixedPhysics` to opt in |
-| `SolidCollisionSystem` | `Update(Registry&)` | penetration push-out for `SolidObject + Collider2D`: circle-circle, circle-box, box-box; dynamic vs static pushes the dynamic fully, dynamic vs dynamic splits the push and adjusts velocities |
-| `WallCollisionSystem<Tag>` | `Update(Registry&)` | template variant resolving movers against tagged static walls (AABB) |
-| `CollisionSystem2D` | `Update(Registry&)` | pairwise overlap test; lazily emplaces and fills `Contacts` (no EventBus, no allocation) |
-| `DamageOnContactSystem` | `Update(Registry&)` | for each `DealsDamage + Contacts`, subtracts from the other entity's `Health`; on `current <= 0` copies and calls `onDied`, else destroys |
 | `HealthSystem` | `Update(Registry&)` | legacy hp<=0 cleanup path |
 | `AnimationSystem` | `Update(Registry&, float)` | advances `Animator` frames |
 | `RenderSystem2D` | `Submit(Registry&, RenderQueue&, float alpha = 1)` | submits visible `Transform2D + Sprite` (interpolated by alpha) to a `RenderQueue`; sort key `Sprite::layer`, `y + Sprite::sortOffset`, texture, entity id |
 
-There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed.
+There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed. Removed with the Box2D port
+(physics step 5, 2026-12-05): `SolidCollisionSystem`, `CollisionSystem2D`, `SensorSystem`,
+`WallCollisionSystem`, `MovementSystem2D`, `SolidObject`, `Contacts`, `Sensor`, `Velocity2D`,
+`IsTrigger` / `Collider2D::isTrigger`; with combat (step 6): `DamageOnContactSystem`, `DealsDamage`
+(the demo's `game/src/combat/CombatSystem` replaces them). `InterpolationSystem::Snapshot` no longer
+adds `Interpolation` by itself — `PhysicsWorld2D` adds it to every body it creates.
 
 ---
 
@@ -315,7 +309,7 @@ nested inside the existing `Fixed` / `Scene` rows. Design: `docs/design/world.md
 
 ---
 
-## physics/ — Box2D v3 wrapper (ready; demo port pending, physics step 5)
+## physics/ — Box2D v3 wrapper (the demo runs on it; physics steps 1–6 done)
 
 No Box2D type in any header: ids are packed integers, `box2d.h` is included only in
 `engine/physics/PhysicsWorld2D.cpp`. Units outside: px, degrees, px/s; metres inside
@@ -343,6 +337,11 @@ class PhysicsWorld2D {                       // World::physics, constructed with
 };
 namespace Physics { SetVelocity, GetVelocity, ApplyImpulse, Teleport, SetEnabled, IsEnabled, GetMass }
                                              // (World& | PhysicsWorld2D&, Entity, …) — physics/Physics.hpp
+void Physics::DriveVelocity(World&, Entity, Vec2 v, float step);   // SetVelocity with the body's
+                                             // linearDamping undone ((1 + h·d)^subSteps): for controllers
+template<int N = 16> struct HitOnce {        // physics/HitOnce.hpp — "already hit" set, no allocation
+    bool TryAdd(Entity);                     // true the first time since Clear; false if hit or full
+    bool Contains(Entity) const;  void Clear();  int Count() const;  bool Full() const; };
 class CollisionLayers { int Add(name); void SetCollides(name, names); uint32_t Bit(name), Mask(name);
                         CollisionFilter Filter(name), Only({names}); void Apply(Collider2D&, name); };
 ```
@@ -361,10 +360,12 @@ class CollisionLayers { int Add(name); void SetCollides(name, names); uint32_t B
 - Debug builds: one `LOG_WARN` per body whose `Transform2D` changed outside the sync.
 - Layers come from `game_config.json` `"physics"` via `game/src/physics/PhysicsConfig.hpp`
   (`LoadPhysicsSettings(GameConfigDB&)`; `GameConfigDB` gained `GetStringList` / `ChildKeys`).
-- `GameplayScene` inits the world and registers `PhysicsStepSystem`, but no demo entity has a body
-  yet: `SolidCollisionSystem` etc. still do the demo's collision. F1 draws Box2D shapes through
-  `Scene::RenderDebugWorld` (GameplayScene: inside its camera).
-- Tests: `tests/PhysicsTests.cpp`. Guide: `docs/guide/physics.md`.
+- Every demo entity is a body (player, slimes, pellets, walls); `GameplayScene` registers the fixed
+  pipeline through `AddGameplaySystems` (`docs/handoff/04-game-layer.md`). F1 draws Box2D shapes
+  through `Scene::RenderDebugWorld` (GameplayScene: inside its camera).
+- Tests: `tests/PhysicsTests.cpp` (wrapper), `tests/DemoTests.cpp` and `tests/CombatTests.cpp` (the
+  demo's pipeline, headless, via `tests/DemoFixture.hpp`). Guides: `docs/guide/physics.md`,
+  `docs/guide/combat.md`.
 
 ---
 

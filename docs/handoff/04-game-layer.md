@@ -72,16 +72,22 @@ namespace Zhenzhu::Terrains {
 
 ## Config the game actually reads
 
-`game/config/game_config.json`:
+`game/config/game_config.json` (abridged):
 ```json
-"player":  { "speed": 250, "runSpeed": 450, "health": 100, "damage": 30,
+"player":  { "speed": 250, "runSpeed": 450, "accelFactor": 0.04, "decelFactor": 0.09,
+             "radius": 24, "mass": 1.0, "linearDamping": 8, "health": 100,
              "shotgun": { "pellets": 3, "spread": 1 } },
-"enemies": { "slime": { "walkSpeed": 60, "runSpeed": 200, "health": 30,
-                        "damage": 10, "detectionRadius": 400 },
-             "boss":  { "speed": 120, "health": 500, "damage": 40, "detectionRadius": 350 } },
-"bullet":  { "speed": 500, "lifetime": 1.5, "damage": 10 },
-"world":   { "gravity": 980, "tileSize": 32, "cameraLerpSpeed": 5 },
-"gameplay":{ "maxEnemies": 50, "enemySpawnInterval": 1.0, "bulletPoolSize": 60 }
+"enemies": { "slime": { "walkSpeed": 60, "runSpeed": 200, "health": 30, "detectionRadius": 400,
+                        "radius": 20, "mass": 0.8, "linearDamping": 6, "accel": 0, "decel": 0 },
+             "boss":  { ... unused ... } },
+"bullet":  { "speed": 500, "lifetime": 1.5, "radius": 8, "mass": 0.01 },
+"gameplay":{ "maxEnemies": 50, "enemySpawnInterval": 1.0, "enemySpawnRadius": 1000, "bulletPoolSize": 60 },
+"combat":  { "pellet":       { "damage": 10, "knockback": 220, "hitStop": 0.04, "stun": 0.25 },
+             "slimeContact": { "damage": 10, "knockback": 450, "hitStop": 0.06, "stun": 0.2 },
+             "melee":        { "damage": 20, "knockback": 400, "hitStop": 0.08, "stun": 0.35,
+                               "reach": 72, "arcDegrees": 120, "activeTime": 0.12, "cooldown": 0.35 },
+             "player": { "invulnerability": 0.6 }, "slime": { "invulnerability": 0.0 } },
+"physics": { "pixelsPerMetre": 64, "subSteps": 4, "layers": [...], "collides": {...} }
 ```
 `settings.json` currently runs **fullscreen, resizable, vsync, 1280×720 game resolution, 60 FPS**, with
 `debug.drawCollisions: false`. `keybinds.json` defines ten actions — `move_up/down/left/right, jump,
@@ -92,52 +98,41 @@ actions map to `joystick_x/y_positive/negative` so the virtual joystick drives t
 
 ## Entity factories (`game/src/entities/*.hpp`, header-only)
 
-These are plain `inline` functions, not a class hierarchy: `CreateX(Registry&, ResourceManager*, ...)`
-emplaces components and returns the entity. Game-specific components are declared **inline in the factory
-header** — they never go into `engine/`.
+Plain `inline` functions, not a class hierarchy, each in two halves:
+- `Spawn*Body(World&, const GameConfigDB&, …)` — the **simulated** part: Box2D body, collision layer,
+  movement intent, AI, combat components. No textures, no input, so `tests/DemoFixture.hpp` builds the
+  same entities headless.
+- `Create*(World&, ResourceManager*, …)` — calls the above with the live config and adds the sprite
+  (and, for the player, input).
 
-### Player — input, aim, shotgun
+Game-specific components are declared in the game (factory headers, `game/src/combat/`,
+`game/src/movement/`, `game/src/ai/`) — never in `engine/`. Layer names are resolved once at spawn
+through `world.physics.Layers()`, so the physics world is initialised before anything spawns.
+
+### Player — dynamic body, input → intent, melee, shotgun
 ```cpp
-struct PlayerController { float speed, runSpeed; };
+struct PlayerController { float speed, runSpeed, accelFactor, decelFactor; };
 struct AimPosition      { Vec2 world; };   // scene writes it each frame, script reads it
 
-Entity CreatePlayer(Registry& reg, ResourceManager* rm) {
-    // ... values from GameConfigDB ...
-    reg.Emplace<Transform2D>(e, Vec2{0,0});
-    reg.Emplace<Velocity2D>(e);
-    reg.Emplace<PlayerController>(e, PlayerController{speed, runSpeed});
-    reg.Emplace<IsPlayer>(e);  reg.Emplace<IsTrigger>(e);
-    reg.Emplace<DealsDamage>(e, DealsDamage{damage});
-    reg.Emplace<AimPosition>(e);
-    reg.Emplace<SpawnQueue>(e).typeId = SpawnTypes::BULLET;
-    Health& hp = reg.Emplace<Health>(e, Health{health, health, {}});
-    hp.onDied = [health](entt::entity ent, Registry& r) {
-        LOG_INFO("Player died! Game over.");
-        r.Get<Health>(ent).current = health;      // demo stub — replace with a scene transition
-    };
-    reg.Emplace<Sprite>(e, rm->LoadTexture(Assets::TEX_PLAYER)).origin = {32,32};
-    reg.Emplace<Collider2D>(e, Collider2D{ .shape = ColliderShape::Circle, .size = {24,24} });
-    reg.Emplace<SolidObject>(e);
-    reg.Emplace<Script>(e, Script{[](entt::registry& r, Entity self, float dt) { /* below */ }});
-}
+Entity SpawnPlayerBody(World& world, const GameConfigDB& cfg, Vec2 pos);
+//   Transform2D, PlayerController, CharacterControl, IsPlayer, Health (onDied resets it — demo stub),
+//   Hurtbox (combat.player), melee Hitbox (combat.melee, targets "enemy") + MeleeArc,
+//   Collider2D circle r 24 on "player", RigidBody2D dynamic / fixed rotation / mass / linearDamping
+Entity CreatePlayer(World& world, ResourceManager* rm);   // + AimPosition, SpawnQueue, Sprite, Script
 ```
-The script does two things. Movement — read named actions, build a direction, lerp velocity toward it
-(different acceleration factors for moving vs. stopping):
+The script only writes intent — `ControlSystem` moves the body:
 ```cpp
-if (input->GetAction("move_up")->IsDown()) moveDir.y -= 1.f;    // ... down/left/right
-float currentSpeed = input->GetAction("run")->IsDown() ? ctrl.runSpeed : ctrl.speed;
-Vec2  targetVel = moveDir.Normalize() * currentSpeed;
-float factor    = (moveDir.Length() > 0) ? currentSpeed * 0.04f : currentSpeed * 0.09f;
-vel.linear = Math2D::LerpV(vel.linear, targetVel, factor * dt);
+float currentSpeed = input->GetAction("run")->IsDown() ? pc.runSpeed : pc.speed;
+ctrl.desiredDir = moveDir.Normalize();
+ctrl.maxSpeed   = currentSpeed;
+ctrl.accel      = currentSpeed * pc.accelFactor;   // the pre-Box2D lerp feel, per second
+ctrl.decel      = currentSpeed * pc.decelFactor;
+if (input->GetAction("attack")->IsPressed()) StartSwing(hitbox, meleeArc, aimDir);   // J / pad X
 ```
 And firing — **the canonical `SpawnQueue` usage**: push N entries with an angular spread, and let
-`SpawnSystem` do the spawning next tick:
+`SpawnSystem` do the spawning:
 ```cpp
-if (input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT) || input->GetAction("jump")->IsPressed()) {
-    int   pellets = dm2->gameConfig.GetInt  ("player.shotgun.pellets", 5);
-    float spread  = dm2->gameConfig.GetFloat("player.shotgun.spread",  0.3f);
-    Vec2  dir     = (aim.world - trans.position).Normalize();
-    auto& q       = r.get<SpawnQueue>(self);
+if (input->Pointers().FreePressed() || input->GetAction("jump")->IsPressed()) {
     for (int i = 0; i < pellets; ++i) {
         float angle = (pellets > 1) ? -spread*0.5f + spread * (i / float(pellets-1)) : 0.f;
         Vec2  sd    = Math2D::Rotate(dir, angle);
@@ -146,56 +141,51 @@ if (input->GetMouse().IsButtonPressed(MOUSE_BUTTON_LEFT) || input->GetAction("ju
 }
 ```
 
-### Enemy — FSM AI over a sensor
+### Slime — FSM AI over a physics query
 ```cpp
 struct EnemyAI { float walkSpeed, runSpeed; };
 
-Sensor& sensor = reg.Emplace<Sensor>(e);
-sensor.shape = ColliderShape::Circle;  sensor.size = {detectionRange, detectionRange};
+Awareness& aware = reg.Emplace<Awareness>(e);     // game/src/ai/Awareness.hpp
+aware.radius = detectionRange;
+aware.filter = layers.Only({"player"});           // AwarenessSystem: OverlapCircle each fixed step
 
-auto& fsm = reg.Emplace<FiniteStateMachine>(e);
 fsm.AddState({0, "Wander", nullptr, [](entt::registry& r, Entity self, float dt) {
     AIBehaviors::Wander(r, self, dt, r.get<EnemyAI>(self).walkSpeed);
-    AIBehaviors::Separate<IsEnemy, IsWall>(r, self, 50.f);
 }, nullptr});
 fsm.AddState({1, "Chase", nullptr, [](entt::registry& r, Entity self, float dt) {
     AIBehaviors::SeekFirst<IsPlayer>(r, self, dt, r.get<EnemyAI>(self).runSpeed, 5.f);
-    AIBehaviors::Separate<IsEnemy, IsWall>(r, self, 50.f);
 }, nullptr});
-fsm.AddTransition({0, 1, [](auto& r, Entity self, float dt){ return  AIBehaviors::TagInSensor<IsPlayer>(r, self, dt); }});
-fsm.AddTransition({1, 0, [](auto& r, Entity self, float dt){ return !AIBehaviors::TagInSensor<IsPlayer>(r, self, dt); }});
+fsm.AddTransition({0, 1, [](auto& r, Entity self, float dt){ return  AIBehaviors::TagSeen<IsPlayer>(r, self, dt); }});
+fsm.AddTransition({1, 0, [](auto& r, Entity self, float dt){ return !AIBehaviors::TagSeen<IsPlayer>(r, self, dt); }});
 ```
-The sensor sees every `SolidObject` in range; the AI filters by tag. `game/src/ai/AIBehaviors.hpp`
-provides the leaves — `SeekFirst<Tag>`, `Wander`, `Separate<TagA, TagB>`, `TagInSensor<Tag>`,
-`FindInSensor<Tag>`, `WithinTargetRange` — and the same leaves are reusable by `GOAPSystem` and
-`UtilityAISystem`. **AI logic belongs in a leaf function, never in a component.**
+Steering leaves (`SeekFirst<Tag>`, `Wander`, `TagSeen<Tag>`) write `CharacterControl` and read
+`Awareness`. The old separation steering is gone: slimes are dynamic circles on layer `enemy`, and Box2D
+keeps them apart and out of walls. Each slime also has a `Hurtbox` and an always-on contact `Hitbox`
+against the player (`combat.slimeContact`). **AI logic belongs in a leaf function, never in a component.**
 
-### Bullet — pooling done right
+### Pellet — pooling, a fast body, a hitbox
 ```cpp
 class Bullet : public Poolable { public: entt::entity entity = entt::null; ... };
 struct PooledBullet { ObjectPool<Bullet>* pool; Bullet* object; };   // self-contained cleanup
+void ReleaseBullet(entt::registry& r, entt::entity e);              // pool->Release + destroy
 
-Bullet* obj = pm.Get<Bullet>("bullets")->Acquire();
-obj->entity = reg.CreateEntity();
-reg.Emplace<PooledBullet>(obj->entity, PooledBullet{pool, obj});
-
-auto cleanup = [](entt::registry& r, entt::entity e) {
-    if (!r.valid(e)) return;                       // double-fire guard
-    auto& pb = r.get<PooledBullet>(e);
-    pb.pool->Release(pb.object);
-    r.destroy(e);
-};
-reg.Emplace<TimerComponent>(obj->entity, TimerComponent{ .timeLeft = lifetime, .onTimeout = cleanup });
-Health& hp = reg.Emplace<Health>(obj->entity, Health{1, 1, {}});
-hp.onDied  = [cleanup](entt::entity e, Registry& r) { cleanup(r.Raw(), e); };
+Bullet* SpawnPellet(World&, const GameConfigDB&, ObjectPool<Bullet>*, Vec2 pos, Vec2 dir);
+//   solid dynamic `bullet` circle on "playerAttack" (CCD vs walls and slimes), PhysicsContacts,
+//   Hitbox (combat.pellet, knockDir = dir), Projectile{&ReleaseBullet}, TimerComponent{lifetime, &ReleaseBullet}
+Bullet* CreateBullet(World&, ResourceManager*, Vec2 pos, Vec2 dir);   // + Sprite
 ```
-Two independent paths end a bullet — the lifetime timer and taking damage — and both funnel through one
-`cleanup` lambda that releases to the pool and destroys the entity. The pool lives on the **scene's
-World** (`m_World.pools`), never on a component.
+Two independent paths end a pellet — the lifetime timer and `ProjectileSystem` (first contact) — and both
+funnel through `ReleaseBullet`. The pool lives on the **scene's World** (`m_World.pools`), never on a
+component.
 
 ### Wall
-`CreateWall` (64×64 box collider, `SolidObject`, `IsWall`) plus `CreateWallRow` / `CreateWallColumn`
-helpers that lay out `count` tiles 64 px apart.
+`CreateWallSegment(world, rm, firstTileCentre, count, vertical)`: **one** static box body on layer
+`world` for the whole straight run (no seams), plus one sprite entity per 64 px tile.
+`SpawnWallBody(world, centre, size)` is the body alone.
+
+### Combat
+`game/src/combat/` — `Hurtbox`, `Hitbox`, `MeleeArc`, `HitboxSystem`, `CombatSystem`: see
+`docs/guide/combat.md`.
 
 ---
 
@@ -207,22 +197,22 @@ systems) is `Scene::m_World`; `m_Registry` is a reference to `m_World.registry`.
 
 ### `OnEnter`
 ```cpp
-m_Player = CreatePlayer(m_Registry, rm);
+m_World.physics.Init(LoadPhysicsSettings(dm->gameConfig));   // first: factories resolve layers
 m_World.pools.Register<Bullet>("bullets", poolSize);
+m_Player = CreatePlayer(m_World, rm);
 
-m_World.Add<ScriptSystem>(Phase::FrameInput);                 // player input → velocity, SpawnQueue
+m_World.Add<ScriptSystem>(Phase::FrameInput);                 // input → CharacterControl, swing, SpawnQueue
 m_World.Add<SpawnSystem> (Phase::FrameInput).Register(SpawnTypes::BULLET,
-    [this, rm](Registry& reg, entt::entity, Vec2 origin, Vec2 dir) {
-        CreateBullet(reg, rm, m_World.pools, origin, dir);    // captures the scene for its pool
+    [this, rm](Registry&, entt::entity, Vec2 origin, Vec2 dir) {
+        CreateBullet(m_World, rm, origin, dir);               // captures the scene for its World
     });
 m_World.Add<EnemySpawnerSystem>(Phase::FixedControl, rm, spawnInterval, maxEnemies, spawnRadius);
-m_World.Add<SensorSystem>         (Phase::FixedControl);     // fill Sensor::hits BEFORE the AI reads them
-m_World.Add<FSMSystem>            (Phase::FixedControl);     // AI decides velocity
-m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);     // integrate
-m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);     // push out of overlaps
-m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);    // fill Contacts
-m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);    // apply damage / run onDied
-m_World.Add<TimerSystem>          (Phase::FixedGameplay);    // bullet lifetimes
+AddGameplaySystems(m_World);   // game/src/systems/GameplaySystems.hpp:
+//   FixedControl  AwarenessSystem → FSMSystem → ControlSystem
+//   FixedPhysics  PhysicsStepSystem
+//   FixedContacts HitboxSystem
+//   FixedGameplay CombatSystem → TimerSystem
+//   FixedLate     ProjectileSystem
 SetupTilemap();
 SpawnWalls();
 m_Camera.Init(playerPos, {gameW*0.5f, gameH*0.5f}, 1.f);
@@ -243,7 +233,8 @@ BeginMode2D(m_Camera.GetRaylibCamera());                                  // ←
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH,  0, 49);
     m_RenderQueue.Flush(*renderer);                                       // layer → y → texture → id
 #ifdef ENGINE_DEBUG
-    if (dm->settings.debug.drawCollisions) DebugDraw2D::DrawColliders(*renderer, m_Registry);
+    if (dm->settings.debug.drawCollisions) { DebugDraw2D::DrawColliders(*renderer, m_Registry);
+                                             DebugDraw2D::DrawPhysics(*renderer, m_World.physics); }
 #endif
     m_TilemapRenderSystem.RenderLayers(m_TileMap, m_Camera, *renderer, gameW, gameH, 50, 99);
 EndMode2D();
@@ -257,7 +248,8 @@ square and two Water ponds with nested loops, then bakes:
 ```cpp
 DualGridAutotiler::Bake(ground, m_TileMap.terrainRegistry, {-50, -50, 100, 100});
 ```
-`SpawnWalls()` places 50 wall tiles from a **fixed seed (1337)**, snapped to the 32 px grid, keeping a
+The ground layer is `walkable`, so water doesn't block and the tilemap builds no physics bodies.
+`SpawnWalls()` places 50 wall tiles (as straight segments, one static body each) from a **fixed seed (1337)**, snapped to the 32 px grid, keeping a
 200 px clear radius around the player spawn. `EnemySpawnerSystem` (`game/src/systems/`) spawns on a circle of radius
 `gameplay.enemySpawnRadius` (1000) around the origin. This is all the "world generation" that exists — replacing it is Phase 8D.
 
@@ -281,8 +273,12 @@ DualGridAutotiler::Bake(ground, m_TileMap.terrainRegistry, {-50, -50, 100, 100})
 **A new component** → `engine/ecs/components/Foo.hpp` if it is generic, or inline in the game factory
 header if it is game-specific. Pure data.
 
-**A new system** → `engine/ecs/systems/FooSystem.hpp`, one `Update(Registry&, float dt)`, no member data
-beyond config refs; add the member to the scene and a call in `Update()` at the right point in the order.
+**A new system** → `engine/ecs/systems/FooSystem.hpp` if generic, else under `game/src/`; one
+`Update(World&, float)` (or `Update(Registry&, float)`), no member data beyond config refs and scratch
+buffers; register it with `m_World.Add<FooSystem>(Phase::…)` (or in `AddGameplaySystems` if the headless
+tests should run it too).
+
+**A new attack** → `docs/guide/combat.md`, "Adding an attack".
 
 **A new scene** → entry in `scenes.json`, `game/src/scenes/YourScene.{hpp,cpp}` deriving from `Scene`,
 add the `.cpp` to `SConstruct`'s game glob if it lands in a new directory, switch to it with
