@@ -52,6 +52,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/scene/*.cpp"
     "engine/scene/transitions/*.cpp"
     "engine/world/*.cpp"
+    "engine/physics/*.cpp"
     "engine/ui/*.cpp"
     "engine/ui/core/*.cpp"
     "engine/ui/style/*.cpp"
@@ -113,7 +114,7 @@ set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp")
 
 add_executable(EngineTests ${TEST_SOURCES})
-target_include_directories(EngineTests PRIVATE "tests")
+target_include_directories(EngineTests PRIVATE "tests" ".")   # "." for game/src/physics/PhysicsConfig.hpp
 target_link_libraries(EngineTests
     PRIVATE zhenzhu-engine
     PRIVATE raylib

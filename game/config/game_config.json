@@ -44,5 +44,18 @@
     },
     "game": {
         "winScore": 10
+    },
+    "physics": {
+        "pixelsPerMetre": 64.0,
+        "subSteps": 4,
+        "gravityX": 0.0,
+        "gravityY": 0.0,
+        "layers": ["world", "player", "enemy", "playerAttack", "enemyAttack", "pickup"],
+        "collides": {
+            "player":       ["world", "enemy", "enemyAttack", "pickup"],
+            "enemy":        ["world", "player", "enemy", "playerAttack"],
+            "playerAttack": ["world", "enemy"],
+            "enemyAttack":  ["world", "player"]
+        }
     }
 }

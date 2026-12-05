@@ -7,6 +7,7 @@
 #include "ecs/components/Collider2D.hpp"
 #include "ecs/components/Sensor.hpp"
 #include "assets/AssetTracker.hpp"
+#include "physics/PhysicsWorld2D.hpp"
 #include <string>
 #endif
 #include "utils/FrameProfiler.hpp"   // has its own no-op release definition
@@ -15,6 +16,7 @@ namespace Zhenzhu {
 
 class Registry;       // release stubs below only take references
 class AssetTracker;
+class PhysicsWorld2D;
 
 class DebugDraw2D {
 public:
@@ -98,6 +100,12 @@ public:
         }
     }
 
+    // Box2D shapes of a scene's physics world (b2World_Draw), in world space: call inside the
+    // camera (BeginMode2D / Renderer2D::BeginCamera). Nothing before PhysicsWorld2D::Init.
+    static void DrawPhysics(Renderer2D& r, const PhysicsWorld2D& physics) {
+        physics.DebugDraw(r);
+    }
+
     // Show placeholder and missing asset counts as on-screen text
     static void DrawAssetStatus(Renderer2D& r, AssetTracker& tracker) {
         auto placeholders = tracker.GetAllPlaceholders();
@@ -148,6 +156,7 @@ public:
     static void DrawLine(Renderer2D&, Vec2, Vec2, Color4 = {})         {}
     static void DrawFPS(Vec2)                                           {}
     static void DrawColliders(Renderer2D&, Registry&)                  {}
+    static void DrawPhysics(Renderer2D&, const PhysicsWorld2D&)        {}
     static void DrawAssetStatus(Renderer2D&, AssetTracker&)            {}
     static void DrawFrameProfile(Renderer2D&, const FrameProfiler&)    {}
 #endif

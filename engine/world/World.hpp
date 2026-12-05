@@ -1,6 +1,7 @@
 #pragma once
 #include "ecs/Registry.hpp"
 #include "ecs/systems/InterpolationSystem.hpp"
+#include "physics/PhysicsWorld2D.hpp"
 #include "pool/PoolManager.hpp"
 #include <array>
 #include <cstdint>
@@ -61,9 +62,12 @@ struct SystemHolder final : SystemBase {
 // grouped into phases. Presentation (camera, tilemap, render queue, HUD) stays on the scene.
 class World {
 public:
-    Registry    registry;
-    PoolManager pools;
-    // PhysicsWorld2D physics;   ← physics step 3 adds the Box2D world here (stepped in FixedPhysics)
+    Registry       registry;
+    PoolManager    pools;
+    // Box2D world. Created by physics.Init(settings) (the scene, in OnEnter); stepped only if the
+    // scene registers PhysicsStepSystem in Phase::FixedPhysics. Declared after registry: it is
+    // destroyed first and disconnects its registry signals.
+    PhysicsWorld2D physics{registry};
 
     World() = default;
     World(const World&)            = delete;
@@ -99,8 +103,9 @@ public:
     // Render interpolation factor (Timer::GetAlpha), 0..1. 1 when no Timer is registered.
     float Alpha() const;
 
-    // Scene exit: systems first (their handlers may capture scene state), then every entity, then
-    // the pools. Entities that point into a pool (PooledBullet) are gone before the pool is.
+    // Scene exit: systems first (their handlers may capture scene state), then every entity (their
+    // Box2D bodies with them), then the pools, then the Box2D world. Entities that point into a
+    // pool (PooledBullet) are gone before the pool is.
     void Clear();
 
     // Debug builds: one profiler row per non-empty phase. Set by SceneManager; null = no profiling.

@@ -228,6 +228,7 @@ void Application::Render() {
             Scene* top = m_SceneManager.Top();
             Registry* reg = top ? top->GetRegistry() : nullptr;
             if (reg) DebugDraw2D::DrawColliders(m_Renderer, *reg);
+            if (top) top->RenderDebugWorld(m_Renderer);   // Box2D shapes, in the scene's camera
         }
         if (m_ShowAssets)   DebugDraw2D::DrawAssetStatus(m_Renderer, m_AssetTracker);
         if (m_ShowProfiler) DebugDraw2D::DrawFrameProfile(m_Renderer, m_Profiler);

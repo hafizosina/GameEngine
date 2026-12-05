@@ -62,6 +62,7 @@ void World::Clear() {
     for (auto& phase : m_Phases) phase.clear();
     registry.Clear();
     pools.Clear();
+    physics.Shutdown();
 }
 
 } // namespace Zhenzhu

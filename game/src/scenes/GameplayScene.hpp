@@ -19,6 +19,7 @@ public:
     void Update(float dt) override;
     void Render() override;
     void RenderUI() override;
+    void RenderDebugWorld(Renderer2D& r) override;   // F1: Box2D shapes in the camera
     bool HandleBack() override { return m_Hud.HandleBack(); }      // popups first; else as before
 
 private:

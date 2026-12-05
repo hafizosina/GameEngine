@@ -15,12 +15,14 @@
 #include "ecs/systems/FSMSystem.hpp"
 #include "ecs/systems/InterpolationSystem.hpp"
 #include "ecs/systems/MovementSystem2D.hpp"
+#include "ecs/systems/PhysicsStepSystem.hpp"
 #include "ecs/systems/ScriptSystem.hpp"
 #include "ecs/systems/SensorSystem.hpp"
 #include "ecs/systems/SolidCollisionSystem.hpp"
 #include "ecs/systems/SpawnSystem.hpp"
 #include "ecs/systems/TimerSystem.hpp"
 #include "systems/EnemySpawnerSystem.hpp"
+#include "physics/PhysicsConfig.hpp"
 #include "tilemap/DualGridAutotiler.hpp"
 #include "assets/AssetIDs.hpp"
 #include "assets/TerrainIDs.hpp"
@@ -63,6 +65,10 @@ void GameplayScene::OnEnter()
     m_World.Add<FSMSystem>            (Phase::FixedControl);    // AI reads sensors, decides velocity
     m_World.Add<MovementSystem2D>     (Phase::FixedPhysics);
     m_World.Add<SolidCollisionSystem> (Phase::FixedPhysics);
+    // Box2D world: ready, but no demo entity has a RigidBody2D yet (physics step 5 ports them),
+    // so the custom collision systems above still do all the work.
+    m_World.physics.Init(LoadPhysicsSettings(dm->gameConfig));
+    m_World.Add<PhysicsStepSystem>    (Phase::FixedPhysics);
     m_World.Add<CollisionSystem2D>    (Phase::FixedContacts);   // Contacts for triggers
     m_World.Add<DamageOnContactSystem>(Phase::FixedGameplay);
     m_World.Add<TimerSystem>          (Phase::FixedGameplay);   // bullet lifetimes, cooldowns
@@ -151,7 +157,10 @@ void GameplayScene::Render()
     m_RenderQueue.Flush(*renderer);
 #ifdef ENGINE_DEBUG
     auto* dm = ServiceLocator::Get<DataManager>();
-    if (dm->settings.debug.drawCollisions) DebugDraw2D::DrawColliders(*renderer, m_Registry);
+    if (dm->settings.debug.drawCollisions) {
+        DebugDraw2D::DrawColliders(*renderer, m_Registry);
+        DebugDraw2D::DrawPhysics(*renderer, m_World.physics);
+    }
 #endif
 
     // Overhead layers (zOrder 50-99) — above entities
@@ -161,6 +170,13 @@ void GameplayScene::Render()
     // HUD — screen space, drawn after EndMode2D
     int hp = m_Registry.IsValid(m_Player) ? m_Registry.Get<Health>(m_Player).current : 0;
     renderer->DrawTextSimple("HEALTH: " + std::to_string(hp), {20.f, 20.f}, 20, {255, 255, 255, 255});
+}
+
+void GameplayScene::RenderDebugWorld(Renderer2D& r)
+{
+    r.BeginCamera(m_Camera.GetRaylibCamera());
+    DebugDraw2D::DrawPhysics(r, m_World.physics);
+    r.EndCamera();
 }
 
 void GameplayScene::SpawnWalls()

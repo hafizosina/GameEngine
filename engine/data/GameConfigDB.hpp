@@ -3,11 +3,12 @@
 #include "utils/Logger.hpp"
 #include <unordered_map>
 #include <variant>
+#include <vector>
 
 namespace Zhenzhu {
 
-// Stores any JSON leaf value (string, int, float, bool)
-using ConfigValue = std::variant<std::string, int, float, bool>;
+// Stores any JSON leaf value (string, int, float, bool) or an array of strings
+using ConfigValue = std::variant<std::string, int, float, bool, std::vector<std::string>>;
 
 class GameConfigDB {
 public:
@@ -57,6 +58,29 @@ public:
         return def;
     }
 
+    // Array of strings, e.g. GetStringList("physics.layers"). Non-string items are skipped.
+    std::vector<std::string> GetStringList(const std::string& key) const {
+        auto it = m_Values.find(key);
+        if (it == m_Values.end()) return {};
+        if (auto* v = std::get_if<std::vector<std::string>>(&it->second)) return *v;
+        return {};
+    }
+
+    // Names of the direct children of an object, e.g. ChildKeys("physics.collides") →
+    // {"player", "enemy", …}. Unordered.
+    std::vector<std::string> ChildKeys(const std::string& prefix) const {
+        std::vector<std::string> out;
+        const std::string p = prefix + ".";
+        for (const auto& [key, val] : m_Values) {
+            if (key.compare(0, p.size(), p) != 0) continue;
+            std::string child = key.substr(p.size(), key.find('.', p.size()) - p.size());
+            bool seen = false;
+            for (const auto& c : out) if (c == child) { seen = true; break; }
+            if (!seen) out.push_back(std::move(child));
+        }
+        return out;
+    }
+
 private:
 
     void FlattenRecursive(const Json& node, const std::string& prefix) {
@@ -72,6 +96,11 @@ private:
                 m_Values[fullKey] = val.get<bool>();
             } else if (val.is_string()) {
                 m_Values[fullKey] = val.get<std::string>();
+            } else if (val.is_array()) {
+                std::vector<std::string> list;
+                for (const auto& item : val)
+                    if (item.is_string()) list.push_back(item.get<std::string>());
+                m_Values[fullKey] = std::move(list);
             }
         }
     }

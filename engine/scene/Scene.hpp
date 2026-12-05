@@ -27,6 +27,11 @@ public:
     // Default: not handled → Application will call Quit().
     virtual bool HandleBack()     { return false; }
 
+    // Debug overlay (F1 / Android 3-finger tap): world-space debug shapes, currently the Box2D
+    // shapes of m_World.physics. Default draws in game space (no camera); scenes with a camera
+    // override it and wrap the call in their camera.
+    virtual void RenderDebugWorld(Renderer2D& r) { m_World.physics.DebugDraw(r); }
+
     // Debug overlay: returns the scene's ECS registry (nullptr for UI-only scenes)
     virtual Registry* GetRegistry() { return &m_World.registry; }
 
