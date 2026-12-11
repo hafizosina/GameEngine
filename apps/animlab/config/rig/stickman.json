@@ -1,82 +1,107 @@
 {
-  "skeleton": { "version": 1, "note": "Rig Lab test figure: 6 bones, rigid parts, one 2-bone IK (runtime target). Engine space: y down, degrees clockwise." },
+  "skeleton": {
+    "version": 1,
+    "note": "Rig Lab test figure: 6 bones, rigid parts, one 2-bone IK (runtime target). Engine space: y down, degrees clockwise."
+  },
   "bones": [
-    { "name": "root" },
-    { "name": "hip",      "parent": "root",     "y": -60, "rotation": -90, "length": 50 },
-    { "name": "head",     "parent": "hip",      "x": 50, "length": 24, "inherit": "noScale" },
-    { "name": "upperArm", "parent": "hip",      "x": 45, "rotation": 90, "length": 30 },
-    { "name": "forearm",  "parent": "upperArm", "x": 30, "length": 28 },
-    { "name": "hand",     "parent": "forearm",  "x": 28, "length": 8 }
+    {"name": "root"},
+    {"name": "hip", "parent": "root", "y": -60, "rotation": -90, "length": 50},
+    {"name": "head", "parent": "hip", "x": 50, "length": 24, "inherit": "noScale"},
+    {"name": "upperArm", "parent": "hip", "x": 45, "rotation": 90, "length": 30},
+    {"name": "forearm", "parent": "upperArm", "x": 30, "length": 28},
+    {"name": "hand", "parent": "forearm", "x": 28, "length": 8}
   ],
-  "ik": [
-    { "name": "reach", "bones": ["upperArm", "forearm"], "bendPositive": false, "stretch": true, "maxStretch": 2 }
-  ],
+  "ik": [{"name": "reach", "bones": ["upperArm", "forearm"], "bendPositive": false, "stretch": true, "maxStretch": 2}],
   "slots": [
-    { "name": "legs",     "bone": "root",     "attachment": "legs" },
-    { "name": "torso",    "bone": "hip",      "attachment": "torso" },
-    { "name": "head",     "bone": "head",     "attachment": "head" },
-    { "name": "upperArm", "bone": "upperArm", "attachment": "upperArm" },
-    { "name": "forearm",  "bone": "forearm",  "attachment": "forearm" },
-    { "name": "hand",     "bone": "hand",     "attachment": "open" }
+    {"name": "legs", "bone": "root", "attachment": "legs"},
+    {"name": "torso", "bone": "hip", "attachment": "torso"},
+    {"name": "head", "bone": "head", "attachment": "head"},
+    {"name": "upperArm", "bone": "upperArm", "attachment": "upperArm"},
+    {"name": "forearm", "bone": "forearm", "attachment": "forearm"},
+    {"name": "hand", "bone": "hand", "attachment": "open"}
   ],
   "skins": [
-    { "name": "default", "attachments": {
-        "legs":     { "legs":     { "texture": "tex.rig.parts", "src": [24, 0, 14, 60], "y": -30 } },
-        "torso":    { "torso":    { "texture": "tex.rig.parts", "src": [0, 0, 20, 56], "x": 25, "rotation": 90 } },
-        "head":     { "head":     { "texture": "tex.rig.parts", "src": [44, 0, 28, 28], "x": 13, "rotation": 90 } },
-        "upperArm": { "upperArm": { "texture": "tex.rig.parts", "src": [44, 32, 32, 10], "x": 15 } },
-        "forearm":  { "forearm":  { "texture": "tex.rig.parts", "src": [80, 0, 30, 8], "x": 14 } },
-        "hand":     { "open":     { "texture": "tex.rig.parts", "src": [80, 16, 12, 12], "x": 5 },
-                      "fist":     { "texture": "tex.rig.parts", "src": [96, 16, 12, 12], "x": 5 } }
-    } }
+    {
+      "name": "default",
+      "attachments": {
+        "legs": {
+          "legs": {"texture": "tex.rig.parts", "src": [3, 3, 56, 240], "y": -30, "part": "legs", "width": 14, "height": 60}
+        },
+        "torso": {
+          "torso": {
+            "texture": "tex.rig.parts",
+            "src": [62, 3, 80, 224],
+            "x": 25,
+            "rotation": 90,
+            "part": "torso",
+            "width": 20,
+            "height": 56
+          }
+        },
+        "head": {
+          "head": {
+            "texture": "tex.rig.parts",
+            "src": [145, 3, 112, 112],
+            "x": 13,
+            "rotation": 90,
+            "part": "head",
+            "width": 28,
+            "height": 28
+          }
+        },
+        "upperArm": {
+          "upperArm": {"texture": "tex.rig.parts", "src": [362, 3, 128, 40], "x": 15, "part": "upperArm", "width": 32, "height": 10}
+        },
+        "forearm": {
+          "forearm": {"texture": "tex.rig.parts", "src": [3, 246, 120, 32], "x": 14, "part": "forearm", "width": 30, "height": 8}
+        },
+        "hand": {
+          "open": {"texture": "tex.rig.parts", "src": [260, 3, 48, 48], "x": 5, "part": "open", "width": 12, "height": 12},
+          "fist": {"texture": "tex.rig.parts", "src": [311, 3, 48, 48], "x": 5, "part": "fist", "width": 12, "height": 12}
+        }
+      }
+    }
   ],
-  "events": {
-    "jump": {},
-    "land": { "float": 0.7 }
-  },
+  "events": {"jump": {}, "land": {"float": 0.7}},
   "animations": {
     "reach_land": {
       "duration": 1.2,
       "bones": {
         "root": {
           "translate": [
-            { "time": 0,    "x": 0, "y": 0,   "curve": [0.2, 0.6, 0.5, 1] },
-            { "time": 0.25, "x": 0, "y": -40, "curve": [0.5, 0, 0.8, 0.4] },
-            { "time": 0.5,  "x": 0, "y": 0 }
+            {"time": 0, "x": 0, "y": 0, "curve": [0.2, 0.6, 0.5, 1]},
+            {"time": 0.25, "x": 0, "y": -40, "curve": [0.5, 0, 0.8, 0.4]},
+            {"time": 0.5, "x": 0, "y": 0}
           ],
           "scale": [
-            { "time": 0.5,  "x": 1,      "y": 1 },
-            { "time": 0.6,  "x": 1.4286, "y": 0.7, "curve": [0.3, 0, 0.4, 1] },
-            { "time": 0.85, "x": 1,      "y": 1 }
+            {"time": 0.5, "x": 1, "y": 1},
+            {"time": 0.6, "x": 1.4286, "y": 0.7, "curve": [0.3, 0, 0.4, 1]},
+            {"time": 0.85, "x": 1, "y": 1}
           ]
         },
         "upperArm": {
           "rotate": [
-            { "time": 0,   "value": 0, "curve": [0.25, 0, 0.75, 1] },
-            { "time": 0.5, "value": -30, "curve": [0.25, 0, 0.75, 1] },
-            { "time": 0.8, "value": 0 }
+            {"time": 0, "value": 0, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.5, "value": -30, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.8, "value": 0}
           ]
         },
         "forearm": {
           "scale": [
-            { "time": 0,   "x": 1,   "curve": [0.25, 0, 0.75, 1] },
-            { "time": 0.5, "x": 1.4, "curve": [0.25, 0, 0.75, 1] },
-            { "time": 0.8, "x": 1 }
+            {"time": 0, "x": 1, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.5, "x": 1.4, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.8, "x": 1}
           ]
         }
       },
       "slots": {
-        "hand":  { "attachment": [ { "time": 0, "name": "open" }, { "time": 0.5, "name": "fist" }, { "time": 0.8, "name": "open" } ] },
-        "torso": { "color": [ { "time": 0.5, "color": "#ffffff" }, { "time": 0.55, "color": "#ffb0b0" }, { "time": 0.75, "color": "#ffffff" } ] }
+        "hand": {"attachment": [{"time": 0, "name": "open"}, {"time": 0.5, "name": "fist"}, {"time": 0.8, "name": "open"}]},
+        "torso": {
+          "color": [{"time": 0.5, "color": "#ffffff"}, {"time": 0.55, "color": "#ffb0b0"}, {"time": 0.75, "color": "#ffffff"}]
+        }
       },
-      "drawOrder": [
-        { "time": 0.9, "order": ["legs", "upperArm", "forearm", "hand", "torso", "head"] },
-        { "time": 1.1, "order": [] }
-      ],
-      "events": [
-        { "time": 0,   "name": "jump" },
-        { "time": 0.5, "name": "land" }
-      ]
+      "drawOrder": [{"time": 0.9, "order": ["legs", "upperArm", "forearm", "hand", "torso", "head"]}, {"time": 1.1, "order": []}],
+      "events": [{"time": 0, "name": "jump"}, {"time": 0.5, "name": "land"}]
     }
   }
 }

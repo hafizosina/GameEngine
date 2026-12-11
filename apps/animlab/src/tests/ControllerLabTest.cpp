@@ -3,6 +3,8 @@
 // Facing skins (side / front / back, left = side mirrored), outfit skins combined (red body + hat
 // via the "knight" skin set), and a sword sprite that follows the hand's "grip" socket.
 #include "AnimLabTests.hpp"
+#include "LabAtlas.hpp"
+#include "StageView.hpp"
 #include "anim/AnimController.hpp"
 #include "anim/Skeleton.hpp"
 #include "anim/SkeletonDebugDraw.hpp"
@@ -32,10 +34,9 @@ constexpr const char* kRedSkin    = "red";
 constexpr float       kViewHeight = 120.f;   // skeleton units shown in the view's height
 constexpr float       kGroundAt   = 0.8f;    // ground line, fraction of the view height
 constexpr float       kWalkSpeed  = 1.f;     // speed param while walking
-const Rect   kSwordSrc    = { 90.f, 44.f, 36.f, 10.f };
-const Vec2   kSwordOrigin = { 4.f, 5.f };    // the hilt, texture pixels inside kSwordSrc
-const Color4 kViewBg = {  32,  36,  48, 255 };
-const Color4 kGround = {  90, 100, 120, 255 };
+const Rect   kSwordSrc    = LabAtlas::knight_sword;          // generated atlas region
+const float  kSwordScale  = 1.f / LabAtlas::kPixelsPerUnit;  // drawn in rig units
+const Vec2   kSwordOrigin = { 4.f, 5.f };                  // the hilt, in drawn units
 
 // The four facings the Facing button cycles: data facing + mirrored root.
 struct FacingStep { const char* facing; bool mirrored; const char* label; };
@@ -43,40 +44,6 @@ constexpr FacingStep kFacings[] = {
     { "side", false, "side" }, { "front", false, "front" }, { "back", false, "back" }, { "side", true, "left" },
 };
 constexpr const char* kOutfits[] = { "plain", "red", "knight" };
-
-// Draws the lab's registry (skeletons + sprites) inside its rect, scaled to fit.
-class StageView : public UINode {
-public:
-    Registry* reg       = nullptr;
-    bool*     showBones = nullptr;
-
-    void Render(const UIContext& ctx) override {
-        Renderer2D* r = ctx.renderer;
-        const Rect rc = ScreenRect();
-        if (!r || !reg || rc.w <= 0.f || rc.h <= 0.f) return;
-        const float k = rc.h / kViewHeight;
-        const Vec2  origin = { rc.x + rc.w * 0.5f, rc.y + rc.h * kGroundAt };
-        r->DrawRect(rc, kViewBg);
-        r->PushClip(rc);
-        r->DrawLine({ rc.x, origin.y }, { rc.x + rc.w, origin.y }, 2.f, kGround);
-        r->PushTransform(origin, k, { 0.f, 0.f });
-        m_Queue.Begin();
-        m_Skeletons.Submit(*reg, m_Queue, 1.f);
-        m_Sprites.Submit(*reg, m_Queue, 1.f);
-        m_Queue.Flush(*r);
-        if (showBones && *showBones)
-            for (auto [e, t, sk] : reg->View<Transform2D, Skeleton2D>().each())
-                SkeletonDebugDraw::DrawSkeleton(*r, sk, Skeletons::RootMatrix(t, nullptr, 1.f), 1.f / k);
-        r->PopTransform();
-        r->PopClip();
-        UINode::Render(ctx);
-    }
-
-private:
-    RenderQueue          m_Queue;
-    SkeletonRenderSystem m_Skeletons;
-    RenderSystem2D       m_Sprites;
-};
 
 class ControllerLabTest : public LabTest {
 public:
@@ -111,10 +78,12 @@ public:
         AddButton(*row, "Bones",  kBtn, [this] { m_ShowBones = !m_ShowBones; })->name = "ctl_bones";
 
         auto* view = col->Add<StageView>();
-        view->name      = "ctl_view";
-        view->grow      = 1.f;
-        view->reg       = &m_World.registry;
-        view->showBones = &m_ShowBones;
+        view->name       = "ctl_view";
+        view->grow       = 1.f;
+        view->reg        = &m_World.registry;
+        view->showBones  = &m_ShowBones;
+        view->viewHeight = kViewHeight;
+        view->groundAt   = kGroundAt;
     }
 
     void Update(float dt, LabEnv&) override {
@@ -216,6 +185,7 @@ private:
         if (rm) sp.texture = rm->LoadTexture(kTexId);
         sp.src    = kSwordSrc;
         sp.origin = kSwordOrigin;
+        sp.scale  = kSwordScale;
         sp.layer  = 1;   // in front of the figure
         auto& f   = reg.Emplace<SocketFollow>(m_Sword);
         f.target  = m_Figure;
@@ -250,15 +220,16 @@ private:
 
     // Which attachment a slot draws, named by its texture region (the skins key by slot name).
     std::string Draws(const Skeleton2D& sk, int slot) const {
-        static const struct { float x, y; const char* name; } kRegions[] = {
-            { 0.f, 0.f, "body_blue" }, { 26.f, 0.f, "body_red" }, { 52.f, 0.f, "head_side" },
-            { 82.f, 0.f, "head_front" }, { 0.f, 44.f, "head_back" }, { 30.f, 44.f, "hat" },
+        static const struct { Rect r; const char* name; } kRegions[] = {
+            { LabAtlas::knight_body_blue, "body_blue" }, { LabAtlas::knight_body_red, "body_red" },
+            { LabAtlas::knight_head_side, "head_side" }, { LabAtlas::knight_head_front, "head_front" },
+            { LabAtlas::knight_head_back, "head_back" }, { LabAtlas::knight_hat, "hat" },
         };
         const int a = slot >= 0 ? Skeletons::SlotAttachment(sk, slot) : -1;
         if (a < 0) return "-";
         const Rect& s = m_Data->attachments[(size_t)a].src;
         for (const auto& r : kRegions)
-            if (s.x == r.x && s.y == r.y) return r.name;
+            if (s.x == r.r.x && s.y == r.r.y) return r.name;
         return m_Data->attachments[(size_t)a].name;
     }
 

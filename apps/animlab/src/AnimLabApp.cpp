@@ -20,6 +20,7 @@ std::vector<std::unique_ptr<LabTest>> MakeAnimLabTests() {
     t.push_back(MakeRigLabTest());
     t.push_back(MakeEffectsLabTest());
     t.push_back(MakeControllerLabTest());
+    t.push_back(MakeHorseLabTest());
     return t;
 }
 
@@ -236,6 +237,37 @@ void BuildAnimLabSelfTest(LabScript& L) {
     down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
     at([&L] { L.Expect("plain again", "body draws", "body_blue"); });
     at([&L] { L.Expect("hat removed", "hat drawn", "no"); });
+
+    // 4. Horse Walk: a quadruped through its controller; four-beat walk, one hoofbeat per touchdown.
+    go(3);
+    at([&L] { L.Expect("horse rig loads", "skeleton", "13 bones, 12 slots, 2 animations, 1 controller"); });
+    at([&L] { L.Expect("stands in idle", "state", "idle"); });
+    at([&L] { L.Expect("all four hooves on the ground standing", "hooves on ground", "4"); });
+    shot("horse_idle");
+    down(0, "horse_walk"); wait(1); up(0, "horse_walk"); wait(3);
+    at([&L] { L.Expect("speed moves idle -> walk", "state", "walk"); });
+    wait(130);
+    at([&L] { const int n = std::atoi(L.StatOf("hoofbeats").c_str());
+              L.ExpectTrue("about four hoofbeats a cycle", n >= 6, "hoofbeats = " + std::to_string(n)); });
+    at([&L] { L.Expect("lateral sequence LH LF RH RF, never out of order", "order breaks", "0"); });
+    at([&L] { L.Expect("hoofbeat carries its sound", "hoof sound", "sfx.hoof"); });
+    at([&L] { const int pct = std::atoi(L.StatOf("frames with 2+ hooves down (%)").c_str());
+              L.ExpectTrue("two or more hooves always support the body", pct >= 95, std::to_string(pct) + " %"); });
+    at([&L] { const float y = (float)std::atof(L.StatOf("lowest hoof (units)").c_str());
+              L.ExpectTrue("no hoof sinks into the ground", y <= 2.5f, "lowest = " + L.StatOf("lowest hoof (units)")); });
+    shot("horse_walk");
+    down(0, "horse_faster"); wait(1); up(0, "horse_faster"); wait(3);
+    at([&L] { L.Expect("Faster raises the speed param", "speed", "1.50"); });
+    wait(60);
+    at([&L] { L.Expect("faster keeps the same order", "order breaks", "0"); });
+    down(0, "horse_slower"); wait(1); up(0, "horse_slower"); wait(1);
+    down(0, "horse_slower"); wait(1); up(0, "horse_slower"); wait(3);
+    at([&L] { L.Expect("Slower lowers it", "speed", "0.50"); });
+    down(0, "horse_bones"); wait(1); up(0, "horse_bones"); wait(3);
+    at([&L] { L.Expect("Bones toggles the overlay", "bones overlay", "on"); });
+    shot("horse_bones");
+    down(0, "horse_walk"); wait(1); up(0, "horse_walk"); wait(3);
+    at([&L] { L.Expect("stopping returns to idle", "state", "idle"); });
 }
 
 } // namespace Zhenzhu

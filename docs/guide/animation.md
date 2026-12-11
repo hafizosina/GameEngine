@@ -309,7 +309,7 @@ Effects Lab ([effects.md](effects.md)), 3 summary. Logcat tag `ZhenzhuAnimLab`. 
 ## Rig Lab
 
 Anim Lab screen 1 (`./build/AnimLab` opens on it). Two copies of `rig.stickman`
-(`apps/animlab/config/rig/stickman.json`, atlas from `apps/animlab/tools/make_rig_texture.py`), the right one
+(`apps/animlab/config/rig/stickman.json`, atlas drawn by `apps/art/make_lab_art.py`), the right one
 mirrored, play `reach_land`: a jump, a squash on landing (root `scaleY` 0.7 / `scaleX` 1/0.7, the head
 `noScale`), a forearm stretch (`scaleX` 1 → 1.4), a hand swap to a fist, a torso colour flash, the arm
 moving behind the body (draw order) and `jump` / `land` events. Buttons: Play / Pause, Step (1/60 s),
