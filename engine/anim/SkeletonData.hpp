@@ -1,4 +1,5 @@
 #pragma once
+#include "anim/AnimControllerData.hpp"
 #include "anim/AnimCurve.hpp"
 #include "resources/Handle.hpp"
 #include "utils/Math2D.hpp"
@@ -73,17 +74,49 @@ struct RegionAttachment {
 
 // A set of attachments per slot. perSlot[slot] maps attachment name index → attachment index.
 // Lookups are a short scan of ints (a slot holds a handful of attachments).
+// `attachment == kHidden` (a JSON null) means "this skin hides that attachment".
+//
+// Facing variants (top-down front / back / side): `facingEntries` replace the facing-neutral
+// entries while that facing is active (Skeletons::SetFacing). Several skins combine per instance
+// (base outfit + hat layer): see Skeleton2D::skins and Skeletons::SetSkins.
 struct SkinData {
-    struct Entry { uint16_t name; uint16_t attachment; };
+    static constexpr uint16_t kHidden = 0xFFFF;
+    struct Entry       { uint16_t name; uint16_t attachment; };
+    struct FacingEntry { uint16_t facing; uint16_t slot; uint16_t name; uint16_t attachment; };
     std::string                     name;
-    std::vector<std::vector<Entry>> perSlot;   // size = slot count
+    std::vector<std::vector<Entry>> perSlot;         // size = slot count; facing-neutral
+    std::vector<FacingEntry>        facingEntries;   // per facing (index into SkeletonData::facings)
 
+    // Attachment index, -1 = this skin has nothing for (slot, name), -2 = it hides it.
     int Find(uint16_t slot, int nameIndex) const {
         if (nameIndex < 0 || slot >= perSlot.size()) return -1;
         for (const Entry& e : perSlot[slot])
-            if (e.name == nameIndex) return e.attachment;
+            if (e.name == nameIndex) return e.attachment == kHidden ? -2 : (int)e.attachment;
         return -1;
     }
+    // True if the skin names (slot, name) in any facing (also as hidden).
+    bool Mentions(uint16_t slot, int nameIndex) const {
+        if (Find(slot, nameIndex) != -1) return true;
+        for (const FacingEntry& e : facingEntries)
+            if (e.slot == slot && e.name == nameIndex) return true;
+        return false;
+    }
+};
+
+// A named combination of skins (outfit + hat ...), applied with Skeletons::SetSkinSet.
+struct SkinSetData {
+    static constexpr int kMaxSkins = 4;     // = Skeleton2D::kMaxSkins
+    std::string          name;
+    std::vector<int16_t> skins;             // indices into SkeletonData::skins, back to front
+};
+
+// A named point on a bone (hand, muzzle, hat anchor): where game code attaches a weapon sprite,
+// spawns a muzzle flash or a bullet. Skeletons::SocketWorld gives its world position / rotation.
+struct SocketData {
+    std::string name;
+    uint16_t    bone = 0;
+    float       x = 0.f, y = 0.f;   // in bone space
+    float       rotation = 0.f;     // degrees, in bone space
 };
 
 // Defaults for an event; keys may override the values.
@@ -182,38 +215,67 @@ struct IkConstraintData {
 };
 
 struct SkeletonData {
-    std::string                   name;             // asset ID it was loaded from
-    std::vector<BoneData>         bones;            // parent-first
-    std::vector<IkConstraintData> ik;               // application order
-    std::vector<SlotData>         slots;            // setup draw order
-    std::vector<std::string>      attachmentNames;  // interned; slots and keys refer by index
-    std::vector<RegionAttachment> attachments;
-    std::vector<SkinData>         skins;            // [0] = "default"
-    std::vector<EventData>        events;
-    std::vector<AnimationData>    animations;
+    std::string                     name;             // asset ID it was loaded from
+    std::vector<BoneData>           bones;            // parent-first
+    std::vector<IkConstraintData>   ik;               // application order
+    std::vector<SlotData>           slots;            // setup draw order
+    std::vector<std::string>        attachmentNames;  // interned; slots and keys refer by index
+    std::vector<RegionAttachment>   attachments;
+    std::vector<SkinData>           skins;            // [0] = "default"
+    std::vector<SkinSetData>        skinSets;
+    std::vector<std::string>        facings;          // [0] = the default facing; empty = no facings
+    std::vector<SocketData>         sockets;
+    std::vector<EventData>          events;
+    std::vector<AnimationData>      animations;
+    std::vector<AnimControllerData> controllers;
+
+    // Every (slot, attachment name) pair any skin can fill, numbered: the per-instance attachment
+    // table (SkeletonPose::attachments) has one entry per key. Keys of slot s are
+    // [slotKeyStart[s], slotKeyStart[s + 1]), keyNames[k] = the name index. Built at load.
+    std::vector<uint16_t>           slotKeyStart;     // slot count + 1
+    std::vector<uint16_t>           keyNames;
 
     // Name → index (-1 if absent). Load-time / setup-time helpers: resolve once, keep the index.
-    int FindBone(std::string_view n)      const { return Find(bones, n); }
-    int FindSlot(std::string_view n)      const { return Find(slots, n); }
-    int FindAnimation(std::string_view n) const { return Find(animations, n); }
-    int FindSkin(std::string_view n)      const { return Find(skins, n); }
-    int FindEvent(std::string_view n)     const { return Find(events, n); }
-    int FindIk(std::string_view n)        const { return Find(ik, n); }
+    int FindBone(std::string_view n)       const { return Find(bones, n); }
+    int FindSlot(std::string_view n)       const { return Find(slots, n); }
+    int FindAnimation(std::string_view n)  const { return Find(animations, n); }
+    int FindSkin(std::string_view n)       const { return Find(skins, n); }
+    int FindEvent(std::string_view n)      const { return Find(events, n); }
+    int FindIk(std::string_view n)         const { return Find(ik, n); }
+    int FindSocket(std::string_view n)     const { return Find(sockets, n); }
+    int FindSkinSet(std::string_view n)    const { return Find(skinSets, n); }
+    int FindController(std::string_view n) const { return Find(controllers, n); }
+    int FindFacing(std::string_view n) const {
+        for (size_t i = 0; i < facings.size(); ++i)
+            if (facings[i] == n) return (int)i;
+        return -1;
+    }
     int FindAttachmentName(std::string_view n) const {
         for (size_t i = 0; i < attachmentNames.size(); ++i)
             if (attachmentNames[i] == n) return (int)i;
         return -1;
     }
 
-    // Attachment drawn for (slot, attachment name index) with `skin`; falls back to the default
-    // skin, like the established runtimes. -1 = nothing to draw.
+    // Key of (slot, attachment name index) in the attachment table, -1 if no skin has it.
+    int AttachmentKey(uint16_t slot, int nameIndex) const {
+        if (nameIndex < 0 || (size_t)slot + 1 >= slotKeyStart.size()) return -1;
+        for (uint16_t k = slotKeyStart[slot]; k < slotKeyStart[(size_t)slot + 1]; ++k)
+            if (keyNames[k] == nameIndex) return (int)k;
+        return -1;
+    }
+
+    // Attachment drawn for (slot, attachment name index) with one `skin` over the default skin,
+    // facing-neutral entries only (static lookups, tools). Instances draw from their attachment
+    // table instead (Skeletons::SlotAttachment). -1 = nothing to draw.
     int ResolveAttachment(int skin, uint16_t slot, int nameIndex) const {
         if (nameIndex < 0 || skins.empty()) return -1;
         if (skin > 0 && skin < (int)skins.size()) {
-            int a = skins[(size_t)skin].Find(slot, nameIndex);
+            const int a = skins[(size_t)skin].Find(slot, nameIndex);
             if (a >= 0) return a;
+            if (a == -2) return -1;
         }
-        return skins[0].Find(slot, nameIndex);
+        const int a = skins[0].Find(slot, nameIndex);
+        return a >= 0 ? a : -1;
     }
 
 private:

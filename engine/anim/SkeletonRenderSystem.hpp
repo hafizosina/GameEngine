@@ -1,4 +1,5 @@
 #pragma once
+#include "anim/Skeleton.hpp"
 #include "anim/Skeleton2D.hpp"
 #include "ecs/Registry.hpp"
 #include "ecs/components/Interpolation.hpp"
@@ -34,6 +35,19 @@ inline Vec2 WorldToSkeleton(const Affine2& root, Vec2 worldPoint) {
     return root.Inverse().Apply(worldPoint);
 }
 
+// A socket of an entity's skeleton in world space: its Transform2D root (lerped with
+// Interpolation by `alpha`, like the render) ∘ bone world ∘ socket offset. Uses the pose of the
+// last SkeletonWorldSystem run; call after it (FrameAnimation, later phases, or Render).
+//   const SocketPose s = Skeletons::SocketWorld(reg, hero, m_MuzzleSocket);
+//   spawn.position = s.position;  spawn.rotation = s.rotation;
+inline SocketPose SocketWorld(const Registry& reg, Entity e, int socket, float alpha = 1.f) {
+    if (!reg.IsValid(e)) return {};
+    const auto* sk = reg.Raw().try_get<Skeleton2D>(e);
+    const auto* t  = reg.Raw().try_get<Transform2D>(e);
+    if (!sk || !t) return {};
+    return SocketWorld(*sk, socket, RootMatrix(*t, reg.Raw().try_get<Interpolation>(e), alpha));
+}
+
 inline Color4 Modulate(Color4 a, Color4 b) {
     return { (unsigned char)(a.r * b.r / 255), (unsigned char)(a.g * b.g / 255),
              (unsigned char)(a.b * b.b / 255), (unsigned char)(a.a * b.a / 255) };
@@ -52,7 +66,7 @@ inline int SubmitSkeleton(const Skeleton2D& sk, const Affine2& root, RenderQueue
         const uint16_t slot = sk.pose.drawOrder[i];
         if (slot >= sk.pose.slots.size()) continue;
         const SlotPose& sp = sk.pose.slots[slot];
-        const int att = d.ResolveAttachment(sk.skin, slot, sp.attachment);
+        const int att = SlotAttachment(sk, slot);
         if (att < 0) continue;
         const RegionAttachment& r = d.attachments[(size_t)att];
         const Affine2 m = root * sk.pose.world[d.slots[slot].bone];

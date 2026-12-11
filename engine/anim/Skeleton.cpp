@@ -52,6 +52,7 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     SkeletonPose& p = skeleton.pose;
     if (!data) {
         p.local.clear(); p.applied.clear(); p.world.clear(); p.slots.clear(); p.drawOrder.clear();
+        p.attachments.clear();
         return;
     }
     p.local.resize(data->bones.size());
@@ -59,8 +60,107 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     p.world.resize(data->bones.size());
     p.slots.resize(data->slots.size());
     p.drawOrder.resize(data->slots.size());
+    p.attachments.resize(data->keyNames.size());
     SetToSetupPose(*data, p);
+    RebuildAttachments(skeleton);
     UpdateWorld(*data, p);
+}
+
+// ── Skins and facing ─────────────────────────────────────────────────────────
+
+namespace {
+
+void ApplySkin(const SkeletonData& d, const SkinData& skin, int facing, std::vector<int16_t>& table) {
+    auto put = [&](uint16_t slot, uint16_t name, uint16_t attachment) {
+        const int k = d.AttachmentKey(slot, name);
+        if (k >= 0 && (size_t)k < table.size())
+            table[(size_t)k] = attachment == SkinData::kHidden ? (int16_t)-1 : (int16_t)attachment;
+    };
+    for (size_t s = 0; s < skin.perSlot.size(); ++s)
+        for (const SkinData::Entry& e : skin.perSlot[s]) put((uint16_t)s, e.name, e.attachment);
+    for (const SkinData::FacingEntry& e : skin.facingEntries)
+        if ((int)e.facing == facing) put(e.slot, e.name, e.attachment);
+}
+
+} // namespace
+
+void RebuildAttachments(Skeleton2D& sk) {
+    std::vector<int16_t>& table = sk.pose.attachments;
+    std::fill(table.begin(), table.end(), (int16_t)-1);
+    if (!sk.data || sk.data->skins.empty()) return;
+    const SkeletonData& d = *sk.data;
+    ApplySkin(d, d.skins[0], sk.facing, table);
+    for (int i = 0; i < sk.skinCount && i < Skeleton2D::kMaxSkins; ++i) {
+        const int s = sk.skins[i];
+        if (s > 0 && s < (int)d.skins.size()) ApplySkin(d, d.skins[(size_t)s], sk.facing, table);
+    }
+}
+
+void SetSkins(Skeleton2D& sk, const int* skins, int count) {
+    sk.skinCount = 0;
+    for (int i = 0; i < Skeleton2D::kMaxSkins; ++i) sk.skins[i] = -1;
+    const int n = sk.data ? (int)sk.data->skins.size() : 0;
+    for (int i = 0; skins && i < count && sk.skinCount < Skeleton2D::kMaxSkins; ++i)
+        if (skins[i] > 0 && skins[i] < n) sk.skins[sk.skinCount++] = (int16_t)skins[i];
+    RebuildAttachments(sk);
+}
+
+void SetSkinSet(Skeleton2D& sk, int set) {
+    int ids[Skeleton2D::kMaxSkins] = {};
+    int n = 0;
+    if (sk.data && set >= 0 && set < (int)sk.data->skinSets.size())
+        for (int16_t s : sk.data->skinSets[(size_t)set].skins)
+            if (n < Skeleton2D::kMaxSkins) ids[n++] = s;
+    SetSkins(sk, ids, n);
+}
+
+void SetFacing(Skeleton2D& sk, int facing) {
+    const int n = sk.data ? (int)sk.data->facings.size() : 0;
+    const int f = n > 0 ? std::clamp(facing, 0, n - 1) : 0;
+    if (f == sk.facing) return;
+    sk.facing = (int16_t)f;
+    RebuildAttachments(sk);
+}
+
+int SlotAttachment(const Skeleton2D& sk, int slot) {
+    if (!sk.data || slot < 0 || slot >= (int)sk.pose.slots.size()) return -1;
+    const int name = sk.pose.slots[(size_t)slot].attachment;
+    if (name < 0) return -1;
+    const int k = sk.data->AttachmentKey((uint16_t)slot, name);
+    if (k >= 0 && (size_t)k < sk.pose.attachments.size()) return sk.pose.attachments[(size_t)k];
+    return sk.pose.attachments.empty() ? sk.data->ResolveAttachment(0, (uint16_t)slot, name) : -1;
+}
+
+// ── Sockets ──────────────────────────────────────────────────────────────────
+
+SocketPose DecomposeSocket(const Affine2& m) {
+    SocketPose p;
+    p.matrix   = m;
+    p.position = { m.x, m.y };
+    const float sx = std::sqrt(m.a * m.a + m.c * m.c);
+    const float det = m.Determinant();
+    p.rotation = sx > 1e-8f ? std::atan2(m.c, m.a) * kRadToDeg : 0.f;
+    p.scale    = { sx, sx > 1e-8f ? det / sx : 0.f };
+    p.mirrored = det < 0.f;
+    p.valid    = true;
+    return p;
+}
+
+SocketPose SocketWorld(const Skeleton2D& sk, int socket, const Affine2& root) {
+    if (!sk.data || socket < 0 || socket >= (int)sk.data->sockets.size()) {
+        SocketPose p = DecomposeSocket(root);
+        p.valid = false;
+        return p;
+    }
+    const SocketData& s = sk.data->sockets[(size_t)socket];
+    if (s.bone >= sk.pose.world.size()) {
+        SocketPose p = DecomposeSocket(root);
+        p.valid = false;
+        return p;
+    }
+    BoneTransform local;
+    local.x = s.x; local.y = s.y; local.rotation = s.rotation;
+    return DecomposeSocket(root * sk.pose.world[s.bone] * LocalMatrix(local));
 }
 
 void Play(AnimTracks& tracks, int animation, AnimPlayMode mode, float speed) {
