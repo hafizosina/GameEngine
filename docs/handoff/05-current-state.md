@@ -53,7 +53,7 @@ Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage
 `feat/anim-stage5` (not merged yet): controller state machine, skins / skin sets / facings, sockets +
 `SocketFollow`, game hooks `game/src/animation/AnimHooks.hpp` (hit window, footstep sound, spawn from a
 socket; `AddAnimationSystems`, not wired into `GameplayScene`: the demo has no skeletal character).
-Anim Lab screens 3 Controller & Skins and 4 Horse Walk; all lab textures redrawn as flat vector art by
+Anim Lab screens 3 Controller & Skins and 4 Horse (walk, gallop, jump, bad landing → stumble, struggle, fall, get up); all lab textures redrawn as flat vector art by
 `apps/art/make_lab_art.py`. Renderer fix: a textured mesh followed by a sprite with the same texture
 drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now leaves it in QUADS.
 
@@ -84,9 +84,9 @@ drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now 
 **Linux**
 - `scons`, `scons app=uilab`, `scons app=animlab`, `scons app=tests` and the CMake targets build with
   0 warnings (2026-12-11).
-- `./build/AnimLab --selftest`: **93/93** on `feat/anim-stage5` (Rig Lab: pose, events, IK drag, bend,
+- `./build/AnimLab --selftest`: **109/109** on `feat/anim-stage5` (Rig Lab: pose, events, IK drag, bend,
   stretch, squash; Effects Lab: easing, flash, fade, blink, pop, shake; Controller & Skins: states,
-  hooks, facings, mirror, skins, socket; Horse Walk: hoofbeat order, support, ground). 45/45 on
+  hooks, facings, mirror, skins, socket; Horse: gait order, support, suspension, jump, bad landing, get up, hooves never below ground). 45/45 on
   `feat/ui-framework`.
 - `./build/EngineTests`: **128/128** on `feat/anim-stage5` (controller, hooks, lab rigs load).
 - `./build/UILab --selftest`: **88/88** (2026-12-11; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,

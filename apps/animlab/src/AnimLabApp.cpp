@@ -238,36 +238,83 @@ void BuildAnimLabSelfTest(LabScript& L) {
     at([&L] { L.Expect("plain again", "body draws", "body_blue"); });
     at([&L] { L.Expect("hat removed", "hat drawn", "no"); });
 
-    // 4. Horse Walk: a quadruped through its controller; four-beat walk, one hoofbeat per touchdown.
+    // 4. Horse: gaits, a clean jump, and a bad landing (stumble, struggle, fall, down, get up).
+    //    Real frame time: jump crouch 0.15 s, ~0.65 s airborne, land 0.4 s, stumble 0.55 s,
+    //    struggle 1.3 s, fall 0.7 s, get up 1.2 s; the waits leave margin either side.
+    auto press = [&L](const char* node) { L.Down(0, node, {}); L.Wait(1); L.Up(0, node, {}); L.Wait(3); };
+    auto endsWith = [&L](const char* what, const char* tail) {
+        L.At([&L, what, tail] {
+            const std::string t = L.StatOf("last states");
+            const std::string want = tail;
+            L.ExpectTrue(what, t.size() >= want.size() && t.compare(t.size() - want.size(), want.size(), want) == 0,
+                         "last states = " + t);
+        });
+    };
     go(3);
-    at([&L] { L.Expect("horse rig loads", "skeleton", "13 bones, 12 slots, 2 animations, 1 controller"); });
+    at([&L] { L.Expect("horse rig loads", "skeleton", "13 bones, 12 slots, 11 animations, 1 controller"); });
     at([&L] { L.Expect("stands in idle", "state", "idle"); });
     at([&L] { L.Expect("all four hooves on the ground standing", "hooves on ground", "4"); });
     shot("horse_idle");
-    down(0, "horse_walk"); wait(1); up(0, "horse_walk"); wait(3);
-    at([&L] { L.Expect("speed moves idle -> walk", "state", "walk"); });
+    press("horse_walk");
+    at([&L] { L.Expect("speed 1 -> walk", "state", "walk"); });
     wait(130);
     at([&L] { const int n = std::atoi(L.StatOf("hoofbeats").c_str());
               L.ExpectTrue("about four hoofbeats a cycle", n >= 6, "hoofbeats = " + std::to_string(n)); });
-    at([&L] { L.Expect("lateral sequence LH LF RH RF, never out of order", "order breaks", "0"); });
+    at([&L] { L.Expect("walk order LH LF RH RF, never broken", "order breaks", "0"); });
     at([&L] { L.Expect("hoofbeat carries its sound", "hoof sound", "sfx.hoof"); });
-    at([&L] { const int pct = std::atoi(L.StatOf("frames with 2+ hooves down (%)").c_str());
-              L.ExpectTrue("two or more hooves always support the body", pct >= 95, std::to_string(pct) + " %"); });
-    at([&L] { const float y = (float)std::atof(L.StatOf("lowest hoof (units)").c_str());
-              L.ExpectTrue("no hoof sinks into the ground", y <= 2.5f, "lowest = " + L.StatOf("lowest hoof (units)")); });
+    at([&L] { const int pct = std::atoi(L.StatOf("walk: frames with 2+ hooves down (%)").c_str());
+              L.ExpectTrue("walking, two or more hooves always down", pct >= 95, std::to_string(pct) + " %"); });
     shot("horse_walk");
-    down(0, "horse_faster"); wait(1); up(0, "horse_faster"); wait(3);
-    at([&L] { L.Expect("Faster raises the speed param", "speed", "1.50"); });
-    wait(60);
-    at([&L] { L.Expect("faster keeps the same order", "order breaks", "0"); });
-    down(0, "horse_slower"); wait(1); up(0, "horse_slower"); wait(1);
-    down(0, "horse_slower"); wait(1); up(0, "horse_slower"); wait(3);
-    at([&L] { L.Expect("Slower lowers it", "speed", "0.50"); });
-    down(0, "horse_bones"); wait(1); up(0, "horse_bones"); wait(3);
+    press("horse_run");
+    at([&L] { L.Expect("speed 2.5 -> run", "state", "run"); });
+    wait(80);
+    at([&L] { L.Expect("gallop order LH RH LF RF, never broken", "order breaks", "0"); });
+    at([&L] { const int pct = std::atoi(L.StatOf("run: frames with all hooves up (%)").c_str());
+              L.ExpectTrue("the gallop has a moment of suspension", pct >= 10, std::to_string(pct) + " %"); });
+    at([&L] { L.Expect("running covers the gallop's ground", "ground speed (units/s)", "290.9"); });
+    shot("horse_run");
+    // a clean jump from the gallop
+    press("horse_jump");
+    at([&L] { L.Expect("jump trigger -> jump (crouch)", "state", "jump"); });
+    wait(18);
+    at([&L] { L.Expect("the takeoff event launched it", "takeoffs", "1"); });
+    shot("horse_jump");
+    wait(100);
+    endsWith("jump > air > land > back to the gallop", "jump > air > land > run");
+    at([&L] { L.Expect("landed once", "landings", "1"); });
+    at([&L] { const float h = (float)std::atof(L.StatOf("highest jump (units)").c_str());
+              L.ExpectTrue("cleared a real height", h >= 40.f, "highest = " + L.StatOf("highest jump (units)")); });
+    press("horse_stop");
+    at([&L] { L.Expect("speed 0 -> idle", "state", "idle"); });
+    // the bad landing
+    press("horse_badjump");
+    wait(36);
+    at([&L] { L.Expect("airborne after the bad jump", "state", "air"); });
+    shot("horse_air");
+    wait(55);
+    at([&L] { L.Expect("the landing fails: struggling", "state", "struggle"); });
+    endsWith("...after a stumble", "air > stumble > struggle");
+    shot("horse_struggle");
+    wait(125);
+    at([&L] { L.Expect("loses it and goes down", "state", "down"); });
+    endsWith("stumble > struggle > fall > down", "stumble > struggle > fall > down");
+    at([&L] { L.Expect("the fall hits the ground once", "falls", "1"); });
+    at([&L] { L.Expect("the ground stops moving", "ground speed (units/s)", "0.0"); });
+    shot("horse_down");
+    press("horse_jump");
+    at([&L] { L.Expect("no jumping while down", "state", "down"); });
+    press("horse_getup");
+    at([&L] { L.Expect("Get up -> getup", "state", "getup"); });
+    wait(30);
+    shot("horse_getup");
+    wait(55);
+    endsWith("gets up and stands", "down > getup > idle");
+    at([&L] { const float d = (float)std::atof(L.StatOf("deepest hoof below ground (units)").c_str());
+              L.ExpectTrue("no hoof ever sank into the ground", d <= 1.f,
+                           "deepest = " + L.StatOf("deepest hoof below ground (units)")); });
+    press("horse_bones");
     at([&L] { L.Expect("Bones toggles the overlay", "bones overlay", "on"); });
     shot("horse_bones");
-    down(0, "horse_walk"); wait(1); up(0, "horse_walk"); wait(3);
-    at([&L] { L.Expect("stopping returns to idle", "state", "idle"); });
 }
 
 } // namespace Zhenzhu
