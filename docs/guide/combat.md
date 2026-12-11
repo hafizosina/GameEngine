@@ -18,6 +18,7 @@ Tests: `tests/CombatTests.cpp` (headless, the demo's real pipeline and config).
 | `CombatSystem` | `combat/CombatSystem.hpp` | FixedGameplay: applies hits, ticks the timed states, resolves deaths |
 | `ControlSystem` | `movement/ControlSystem.hpp` | FixedControl: `CharacterControl` → velocity, skipped while `Stunned` or frozen |
 | `LoadHitParams`, `LoadHurtbox`, `LoadMeleeArc` | `combat/CombatConfig.hpp` | `game_config.json` → the above |
+| `CombatFeedback`, `OnHitLanded` | `combat/CombatFeedback.hpp` | visuals of a landed hit (flash, i-frame blink, camera shake) — see [Feedback](#feedback) |
 
 ## One hit, step by step
 
@@ -38,8 +39,10 @@ FixedGameplay  CombatSystem       1. tick Invulnerable / Stunned / HitStop (HitS
                                      Invulnerable{ hurtbox.invulnerability }
                                      Stunned{ hitStop + stun }            control off, damping slows it
                                      HitStop + TimeScale 0 on target AND attacker for hitStop s
+                                     OnHitLanded: HitFlash, player Blink, camera shake (visual only)
                                   3. hp ≤ 0 → Health::onDied, or destroy
 FixedLate      ProjectileSystem   pellets that touched something go back to the pool
+FrameEffects   EffectsSystem      per frame, real dt: flash / blink / shake advance, finished ones removed
 ```
 
 Hit-stop keeps momentum: `TimeScale` 0 parks the body's velocity (knock-back included) and gives it
@@ -83,9 +86,48 @@ knock-back distance ≈ `knockback / mass / linearDamping` (minus what the stun 
    `Activate`). Repeated hits from a lingering hitbox are limited by the target's i-frames instead.
 5. Test it headless in `tests/CombatTests.cpp` with `DemoTest::Demo` (`tests/DemoFixture.hpp`).
 
+## Feedback
+
+What a landed hit *looks like* is kept apart from what it *does*: `CombatSystem` calls
+`OnHitLanded` (`game/src/combat/CombatFeedback.hpp`) after it has applied a hit (never for one that
+i-frames blocked), and that only adds effect components ([effects.md](effects.md)). With
+`feedback.enabled = false` the fight plays out identically (test `Combat_FeedbackDoesNotChangeOutcome`).
+
+| Who | Gets |
+|---|---|
+| every target | `HitFlash` in `feedback.hitFlash.colour`, **held at full strength for the hit's `hitStop`**, then fading over `feedback.hitFlash.duration` |
+| the player, when hurt | `Blink` for its i-frames (`Hurtbox::invulnerability` = `combat.player.invulnerability`) + camera shake `feedback.shake.playerHurt` |
+| a target of a melee swing (attacker has a `MeleeArc`) | small camera shake `feedback.shake.meleeHit` (pellet hits don't shake) |
+
+Hit-stop and flash line up: hit-stop freezes the bodies through `TimeScale` in the fixed step, but
+`EffectsSystem` runs per frame on real dt, so the frozen body stays lit for the whole freeze and the
+flash fades as it starts moving again (`feedback.hitFlash.holdHitStop`). The i-frame blink runs on
+frame time and the i-frames on fixed steps; they end within a frame of each other, and the blink
+always ends visible.
+
+`game_config.json`:
+
+```json
+"feedback": {
+    "enabled": true,
+    "hitFlash": { "colour": { "r": 255, "g": 255, "b": 255, "a": 230 }, "duration": 0.1, "holdHitStop": true },
+    "blink":    { "period": 0.1, "hiddenAlpha": 0.25 },
+    "shake":    { "playerHurt": 0.55, "meleeHit": 0.2,
+                  "decay": 1.6, "maxOffset": 14.0, "frequency": 22.0, "seed": 7 }
+}
+```
+
+`hitFlash.colour.a` is the mix at full strength (255 = solid silhouette). `shake.playerHurt` /
+`meleeHit` are trauma added (0..1; the offset grows with trauma²); `decay` / `maxOffset` /
+`frequency` / `seed` tune the camera rig's `CameraShake` (`LoadCameraShake`). Read at scene start
+(`AddGameplaySystems(world, LoadCombatFeedback(cfg))`); F5 applies from the next scene.
+
+Shake goes to every `CameraShake` in the registry: GameplayScene keeps one on a camera-rig entity
+and hands its offset to `Camera2D::SetShakeOffset` each frame.
+
 ## Not done yet
 
 - Animation hooks (`hitbox_on` / `hitbox_off` frame events, bone-following hitboxes) and a `hurt`
   trigger to the animator — animation stage 5.
 - Enemy projectiles (`enemyAttack` layer exists, nothing uses it), line-of-sight checks, dashes.
-- HUD feedback (flash on hit, i-frame blink) and death effects.
+- Death effects (fade / pop on death), hit sparks (particles), damage numbers.

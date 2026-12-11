@@ -65,10 +65,10 @@ m_Camera.Init({playerX, playerY},
 
 // Every frame in Update
 m_Camera.Follow(playerPosition, /*lerpSpeed*/ 5.f, dt);
-m_Camera.Update(dt);   // applies shake decay
 
-// Screen shake on hit
-m_Camera.Shake(/*intensity*/ 8.f, /*duration*/ 0.3f);
+// Screen shake: a CameraShake component on a camera-rig entity (EffectsSystem advances it);
+// hits call Effects::Shake(reg, trauma). After m_World.Update(dt), apply it as a render offset:
+m_Camera.SetShakeOffset(Effects::ShakeOffset(m_Registry, m_CameraRig));   // see effects.md
 
 // In Render — world-space drawing (full order: see "Draw order & culling" below)
 m_RenderQueue.Begin(m_Camera.GetWorldRect(gameW, gameH));

@@ -26,6 +26,7 @@ built, see [../design/](../design/); for the hard rules see [../rules.md](../rul
 | [physics.md](physics.md) | Box2D bodies, layers, contacts, sensors, queries, hit-stop; how the demo uses them |
 | [combat.md](combat.md) | Game-side combat rules: hitboxes, hurtboxes, knock-back, i-frames, stun, hit-stop, adding an attack |
 | [events.md](events.md) | EventBus, custom events, async loading, object pooling |
+| [effects.md](effects.md) | Shared easing + `Tween`, hit flash, blink, fades, render-only tweens, camera shake, Effects Lab |
 | [animation.md](animation.md) | Skeletal animation: JSON format, Skeleton2D / AnimTracks / AnimEvents, systems, Rig Lab |
 | [debug.md](debug.md) | F1-F5 overlays, FrameProfiler, DebugDraw2D |
 | [tilemap.md](tilemap.md) | Tilemap layers, terrain registration, autotiling, rendering, tile promotion (hybrid ECS) |
