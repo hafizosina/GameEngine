@@ -6,6 +6,7 @@
 #include "ecs/components/RigidBody2D.hpp"
 #include "ecs/components/TimeScale.hpp"
 #include "combat/CombatComponents.hpp"
+#include "combat/CombatFeedback.hpp"
 #include <algorithm>
 #include <vector>
 
@@ -18,8 +19,14 @@ namespace Zhenzhu {
 //        i-frames (Hurtbox::invulnerability), stun (control suspended for hitStop + stun),
 //        hit-stop: TimeScale 0 on target AND attacker for hitStop seconds (momentum kept);
 //   3. deaths: Health::onDied if set (pools release themselves there), else the entity is destroyed.
+// Every applied hit also gets its feedback (combat/CombatFeedback.hpp: flash, i-frame blink, camera
+// shake) — effect components only, the outcome above is the same with feedback disabled.
 class CombatSystem {
 public:
+    explicit CombatSystem(const CombatFeedback& feedback = {}) : m_Feedback(feedback) {}
+    void SetFeedback(const CombatFeedback& feedback) { m_Feedback = feedback; }
+    const CombatFeedback& Feedback() const { return m_Feedback; }
+
     void Update(World& world, float step) {
         auto& raw = world.registry.Raw();
         Tick<Invulnerable>(raw, step);
@@ -84,8 +91,10 @@ private:
             Freeze(raw, target, p.hitStop);
             Freeze(raw, hit.attacker, p.hitStop);
         }
+        OnHitLanded(world, m_Feedback, target, hurt, hit);   // visuals only (flash, blink, shake)
     }
 
+    CombatFeedback      m_Feedback;
     std::vector<Entity> m_Expired;   // scratch, keep their capacity
     std::vector<Entity> m_Dead;
 };

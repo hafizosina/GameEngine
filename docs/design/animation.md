@@ -1,11 +1,13 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: stages 1 and 4 done (2026-12-05)** — stage 1: skeleton core with rigid parts, our JSON
+> **Status: stages 1, 4 and 6a done (2026-12-05)** — stage 1: skeleton core with rigid parts, our JSON
 > format, events, mesh draw path, F4 overlay, Rig Lab. Stage 4: 1- and 2-bone IK constraints from JSON
 > (bendPositive, mix, stretch, compress, uniform, maxStretch) with runtime targets (`SkeletonTargets`),
 > and the procedural layer (`BoneOverrides`: per-bone scale / rotation, volume-preserving squash) plus a
-> damped-spring helper. See [../guide/animation.md](../guide/animation.md). Stages 2, 3, 5–7 and the
-> importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
+> damped-spring helper. See [../guide/animation.md](../guide/animation.md). Stage 6a: the shared tween /
+> easing core lives in `engine/tween/` (not `anim/`), effect components `HitFlash` (silhouette shader),
+> `Blink`, `AlphaFade` (not `Fade`: raylib clash), `TweenTransform`, `CameraShake` (trauma model) —
+> see [../guide/effects.md](../guide/effects.md). Stages 2, 3, 5, 6b, 7 and the importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
 > spawn), not a `SkeletonPosePool` in `World`; there is no separate `IKSystem` / `BoneOverrideSystem` —
 > `SkeletonWorldSystem` runs procedural layer → world pass → IK in one call (same order as designed);
 > look-at is a one-bone IK constraint with a runtime target, and velocity stretch / impact squash /
@@ -124,7 +126,7 @@ AnimationData                ◀── AnimTracks   { track[4]: anim, time, spee
   a hitch, loop / once / hold.
 - `DrawTexturedMesh` in `Renderer2D`; `SkeletonRenderSystem`.
 - **Debug overlay (F4):** bones as lines with joints, bone names on hover, current animation and time.
-- **Rig Lab** (screen in `apps/uilab` or its own app): load a skeleton, play / scrub animations, toggle
+- **Rig Lab** (screen 1 of the Anim Lab app, `apps/animlab`): load a skeleton, play / scrub animations, toggle
   bones / meshes overlay. Doubles as the Android device check.
 - **Selftest:** world transforms against hand-computed matrices for each inherit mode, curve sampling,
   event exactly-once with fixed and hitching `dt`.

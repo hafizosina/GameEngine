@@ -222,8 +222,8 @@ m_Camera.Init(playerPos, {gameW*0.5f, gameH*0.5f}, 1.f);
 ### Fixed step and frame — the order is load-bearing
 `FixedUpdate` is `Scene`'s default: `World::FixedUpdate` = Interpolation snapshot, then the fixed phases
 above. `Update` runs the HUD (the joystick writes the move axis), camera follow of the **interpolated**
-player, aim (pointer screen → game → world), `m_Camera.Update`, then `m_World.Update(dt)` (FrameInput:
-Script, then Spawn).
+player, aim (pointer screen → game → world), then `m_World.Update(dt)` (FrameInput: Script, then Spawn;
+FrameEffects: EffectsSystem), then `m_Camera.SetShakeOffset` from the camera rig's `CameraShake`.
 
 ### `Render` — the Z-order sandwich
 ```cpp

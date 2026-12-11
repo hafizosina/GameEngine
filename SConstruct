@@ -17,14 +17,18 @@ else:
 # Target platform  —  scons platform=android  to cross-compile for Android
 platform = ARGUMENTS.get('platform', 'linux')
 
-# Application  —  scons app=uilab  builds the UI test app instead of the game
-#                 scons app=tests  builds the headless engine tests (build/EngineTests, Linux only)
+# Application  —  scons app=uilab    builds the UI / touch test app instead of the game
+#                 scons app=animlab  builds the animation test app
+#                 scons app=tests    builds the headless engine tests (build/EngineTests, Linux only)
+# The two labs share only the harness in apps/labkit ('kit'); neither includes the other.
 APPS = {
-    #  name      sources            Linux executable        Android jniLibs dir
-    'game':  {'src': 'game/src',       'exe': 'build/MyGame',      'jni': 'android/jni/game'},
-    'uilab': {'src': 'apps/uilab/src', 'exe': 'build/UILab',       'jni': 'android/jni/uilab'},
-    'tests': {'src': 'tests',          'exe': 'build/EngineTests', 'jni': None},
+    #  name        sources               Linux executable        Android jniLibs dir
+    'game':    {'src': 'game/src',         'exe': 'build/MyGame',      'jni': 'android/jni/game'},
+    'uilab':   {'src': 'apps/uilab/src',   'exe': 'build/UILab',       'jni': 'android/jni/uilab',   'kit': True},
+    'animlab': {'src': 'apps/animlab/src', 'exe': 'build/AnimLab',     'jni': 'android/jni/animlab', 'kit': True},
+    'tests':   {'src': 'tests',            'exe': 'build/EngineTests', 'jni': None},
 }
+LABKIT = 'apps/labkit/src'
 app = ARGUMENTS.get('app', 'game')
 if app not in APPS:
     print('  ERROR: unknown app=' + app + ' (choose: ' + ', '.join(sorted(APPS)) + ')')
@@ -127,6 +131,7 @@ if platform == 'android':
 env.Append(CPPPATH=[
     'engine',
     APP['src'],
+] + ([LABKIT] if APP.get('kit') else []) + [
     '.',
     'vendor/nlohmann_json/single_include',
     'vendor/entt/src',
@@ -157,6 +162,8 @@ if platform == 'linux':
 OBJ = 'build/' + platform + ('-asan' if sanitize else '')
 env.VariantDir(OBJ + '/engine', 'engine', duplicate=0)
 env.VariantDir(OBJ + '/' + app, APP['src'], duplicate=0)
+if APP.get('kit'):
+    env.VariantDir(OBJ + '/' + app + '-labkit', LABKIT, duplicate=0)
 
 # ── Box2D v3 (C) — compiled from source into build/<platform>/libbox2d.a ──
 # Own environment: C17, always -O2 (the solver is far too slow unoptimised, even in debug
@@ -182,13 +189,15 @@ box2d_lib = b2env.StaticLibrary(OBJ + '/box2d', Glob(OBJ + '/box2d/*.c'))
 
 ENGINE_DIRS = [
     'core', 'platform', 'utils', 'async', 'resources', 'assets', 'renderer', 'input',
-    'scene', 'scene/transitions', 'world', 'physics', 'audio', 'anim',
+    'scene', 'scene/transitions', 'world', 'physics', 'audio', 'anim', 'tween',
     'ui', 'ui/core', 'ui/style', 'ui/layout', 'ui/animation', 'ui/widgets', 'ui/screens', 'text',
 ]
 engine_src = []
 for d in ENGINE_DIRS:
     engine_src += Glob(OBJ + '/engine/' + d + '/*.cpp')
 app_src = Glob(OBJ + '/' + app + '/*.cpp') + Glob(OBJ + '/' + app + '/*/*.cpp')
+if APP.get('kit'):
+    app_src += Glob(OBJ + '/' + app + '-labkit/*.cpp')
 
 if platform == 'android':
     # Android: all sources compiled directly into one .so (NativeActivity loads it).

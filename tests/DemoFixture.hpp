@@ -44,7 +44,7 @@ struct Demo {
         w.physics.Init(LoadPhysicsSettings(cfg));
         w.pools.Register<Bullet>("bullets", 8);
         pool = w.pools.Get<Bullet>("bullets");
-        AddGameplaySystems(w);
+        AddGameplaySystems(w, LoadCombatFeedback(cfg));
     }
     ~Demo() { w.Clear(); }
 

@@ -33,6 +33,8 @@ void Renderer2D::Init(int gameW, int gameH) {
 }
 
 void Renderer2D::Shutdown() {
+    if (m_Silhouette.id > 0 && m_Silhouette.id != rlGetShaderIdDefault()) UnloadShader(m_Silhouette);
+    m_Silhouette = {};
     UnloadRenderTexture(m_RenderTex);
     LOG_INFO("Renderer2D shutdown");
 }
@@ -225,6 +227,49 @@ void Renderer2D::DrawSpriteEx(TextureHandle h, Rect src, Vec2 pos, Vec2 origin,
                               float rotation, float scale, Color4 tint) {
     Texture2D t;
     if (Resolve(h, t)) DrawSpriteEx(t, src, pos, origin, rotation, scale, tint);
+}
+
+namespace {
+// Silhouette: the vertex colour's rgb, alpha = texel alpha × vertex alpha (raylib's default vertex
+// shader feeds fragTexCoord / fragColor). Desktop runs GL 3.3, Android GLES 2.
+#if defined(PLATFORM_ANDROID)
+const char* kSilhouetteFs = R"(#version 100
+precision mediump float;
+varying vec2 fragTexCoord;
+varying vec4 fragColor;
+uniform sampler2D texture0;
+void main() { gl_FragColor = vec4(fragColor.rgb, fragColor.a * texture2D(texture0, fragTexCoord).a); }
+)";
+#else
+const char* kSilhouetteFs = R"(#version 330
+in vec2 fragTexCoord;
+in vec4 fragColor;
+uniform sampler2D texture0;
+out vec4 finalColor;
+void main() { finalColor = vec4(fragColor.rgb, fragColor.a * texture(texture0, fragTexCoord).a); }
+)";
+#endif
+}
+
+void Renderer2D::DrawSpriteSilhouette(TextureHandle h, Rect src, Vec2 pos, Vec2 origin,
+                                      float rotation, float scale, Color4 colour) {
+    Texture2D t;
+    if (!Resolve(h, t)) return;
+    if (!m_SilhouetteTried) {
+        m_SilhouetteTried = true;
+        m_Silhouette = LoadShaderFromMemory(nullptr, kSilhouetteFs);
+        if (!IsShaderReady(m_Silhouette) || m_Silhouette.id == rlGetShaderIdDefault()) {
+            LOG_WARN("Renderer2D: silhouette shader failed to compile; hit flashes draw as a tint");
+            m_Silhouette = {};
+        }
+    }
+    if (m_Silhouette.id == 0) {   // fallback: tinted copy (darkens instead of whitening, but visible)
+        DrawSpriteEx(t, src, pos, origin, rotation, scale, colour);
+        return;
+    }
+    BeginShaderMode(m_Silhouette);
+    DrawSpriteEx(t, src, pos, origin, rotation, scale, colour);
+    EndShaderMode();
 }
 
 // ── Texture2D versions ────────────────────────────────────────────────────────────────────────

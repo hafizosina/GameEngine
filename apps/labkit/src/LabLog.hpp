@@ -9,12 +9,15 @@ namespace Zhenzhu {
 
 using StatList = std::vector<std::pair<std::string, std::string>>;
 
-// Everything the UI Lab records, formatted as a Markdown report the tester sends back.
-// Every verdict and pointer event is also written to logcat (tag ZhenzhuUILab) so a connected
-// phone can be followed live with:  adb logcat -s ZhenzhuUILab
+// Everything a lab records, formatted as a Markdown report the tester sends back.
+// Every verdict and pointer event is also written to logcat (the app's tag, e.g. ZhenzhuUILab)
+// so a connected phone can be followed live with:  adb logcat -s ZhenzhuUILab
 class LabLog {
 public:
     LabLog();
+
+    // Report heading ("Zhenzhu UI Lab") and logcat tag ("ZhenzhuUILab"). Call before logging.
+    void SetTitle(const std::string& title, const std::string& logcatTag);
 
     void SetInfo   (const std::string& key, const std::string& value);
     void SetVerdict(const std::string& test, const std::string& verdict);
@@ -32,6 +35,8 @@ private:
     std::map<std::string, StatList>    m_Stats;
     std::deque<std::string>            m_Events;
     std::string                        m_Note;
+    std::string                        m_Title = "Zhenzhu Lab";
+    std::string                        m_Tag   = "ZhenzhuLab";
     double                             m_Start = 0.0;
 };
 

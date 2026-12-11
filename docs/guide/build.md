@@ -24,6 +24,9 @@ The build produces:
 ### Engine tests (headless)
 
 ```bash
+scons app=uilab              # build/UILab: UI / touch framework lab (apps/uilab)
+scons app=animlab            # build/AnimLab: animation framework lab (apps/animlab)
+                             # both labs also compile the shared harness apps/labkit/src
 scons app=tests              # builds build/EngineTests from tests/*.cpp against libzhenzhu-engine.a
 ./build/EngineTests          # runs every test; never opens a window
 ./build/EngineTests Scene    # only tests whose name contains "Scene"

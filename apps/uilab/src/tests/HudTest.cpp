@@ -1,5 +1,5 @@
 // Test: HUD helpers - cooldowns, badges, floating text, vibration.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "platform/AndroidBridge.hpp"
 #include "renderer/Renderer2D.hpp"
 #include "ui/widgets/UIBadge.hpp"

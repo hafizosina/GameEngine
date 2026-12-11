@@ -1,5 +1,5 @@
 // Tests 1–3: device & safe area, buttons, raw multi-touch.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "core/Window.hpp"
 #include "input/InputManager.hpp"
 #include "platform/AndroidBridge.hpp"

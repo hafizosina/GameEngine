@@ -1,10 +1,10 @@
 #pragma once
+#include "LabApp.hpp"
 #include "LabLog.hpp"
+#include "LabScript.hpp"
 #include "LabTest.hpp"
 #include "scene/Scene.hpp"
 #include "ui/core/UICanvas.hpp"
-#include <deque>
-#include <functional>
 #include <memory>
 #include <vector>
 
@@ -12,14 +12,15 @@ namespace Zhenzhu {
 
 class UIScrollView;
 
-// The UI Lab: one screen per test with an instruction card, Works / Broken verdict buttons,
-// live measurements, and a summary screen that exports the report.
+// One lab app's frame: one screen per test with an instruction card, Works / Broken verdict
+// buttons, live measurements, and a summary screen that exports the report. Which screens and
+// which self-test come from the LabApp (UI Lab: apps/uilab, Anim Lab: apps/animlab).
 //
-// --selftest: drives the same screens with synthetic fingers (PointerTracker::PushRaw), checks
-// the measurements, writes uilab-selftest.txt and quits. Exit code = number of failures.
+// --selftest: runs the app's LabScript with synthetic fingers (PointerTracker::PushRaw), checks
+// the measurements, writes <slug>-selftest.txt and quits. Exit code = number of failures.
 class LabScene : public Scene {
 public:
-    explicit LabScene(bool selfTest = false);
+    LabScene(LabApp app, bool selfTest = false);
 
     void OnEnter() override;
     void OnExit() override;
@@ -32,25 +33,22 @@ public:
     static int SelfTestFailures() { return s_Failures; }
 
 private:
+    friend class LabScript;
+
     void BuildFrame();
     void Show(int index);
     void SetVerdict(const std::string& v);
     void LogPointerEvents();
     std::string MakeReport();
     std::vector<std::string> TestNames() const;
+    LabTest& CurrentTest() { return *m_Tests[(size_t)m_Current]; }
+    const LabTest& CurrentTest() const { return *m_Tests[(size_t)m_Current]; }
 
-    // ── self test ──
-    void        BuildSelfTest();
-    void        RunSelfTestStep();
-    Vec2        CenterOf(const std::string& name);
-    std::string StatOf(const std::string& key) const;
-    void        Touch(int id, int phase, Vec2 uiPos);
-    void        Expect(const std::string& what, const std::string& key, const std::string& want);
-    void        ExpectTrue(const std::string& what, bool ok, const std::string& detail);
-
+    LabApp   m_App;
     UICanvas m_Canvas;
     LabLog   m_Log;
     LabEnv   m_Env;
+    LabScript m_Script{ *this };
     std::vector<std::unique_ptr<LabTest>> m_Tests;
     int      m_Current = 0;
 
@@ -66,12 +64,8 @@ private:
     UINode*       m_Area       = nullptr;
     UINode*       m_FullLayer  = nullptr;
 
-    bool                               m_SelfTest = false;
-    std::deque<std::function<void()>>  m_Script;
-    std::vector<std::string>           m_Results;
-    Vec2                               m_DragStart{};
-    std::string                        m_TapRow;
-    static inline int                  s_Failures = 0;
+    bool              m_SelfTest = false;
+    static inline int s_Failures = 0;
 };
 
 } // namespace Zhenzhu

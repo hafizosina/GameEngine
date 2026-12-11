@@ -1,9 +1,9 @@
-// Test 17: Rig Lab — a skeleton from JSON (rig.stickman), played by the engine's skeleton systems
+// Anim Lab screen 1: Rig Lab — a skeleton from JSON (rig.stickman), played by the engine's skeleton systems
 // and drawn through a RenderQueue as textured meshes: stretching forearm, squash on landing,
 // attachment swap, slot colour, draw-order change, events. One copy is mirrored (scale.x = -1).
 // Stage 4: a 2-bone IK on the arm reaching for a target dragged with the pointer (stretching when
 // out of reach), and a procedural volume-preserving squash on the root driven by a spring.
-#include "LabTest.hpp"
+#include "AnimLabTests.hpp"
 #include "anim/Skeleton.hpp"
 #include "anim/SkeletonDebugDraw.hpp"
 #include "anim/SkeletonLibrary.hpp"

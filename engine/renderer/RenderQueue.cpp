@@ -93,6 +93,13 @@ void RenderQueue::Draw(const DrawCommand& cmd, Renderer2D& renderer) const {
             if (s.flipX) src.w = -src.w;
             if (s.flipY) src.h = -src.h;
             renderer.DrawSpriteEx(s.texture, src, s.pos, s.origin, s.rotation, s.scale, s.tint);
+            if (s.flash.a > 0) {
+                // The flash follows the sprite's own opacity (a blinking sprite flashes faintly).
+                Color4 c = s.flash;
+                c.a = (unsigned char)((int)c.a * (int)s.tint.a / 255);
+                if (c.a > 0)
+                    renderer.DrawSpriteSilhouette(s.texture, src, s.pos, s.origin, s.rotation, s.scale, c);
+            }
             break;
         }
         case DrawKind::Mesh: {

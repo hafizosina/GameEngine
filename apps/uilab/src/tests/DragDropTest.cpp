@@ -1,5 +1,5 @@
 // Test 10: drag and drop (UIDragItem / UIDropZone).
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "ui/widgets/UIDragDrop.hpp"
 
 namespace Zhenzhu {

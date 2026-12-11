@@ -240,6 +240,11 @@ while systems take `Registry&`.
 | `PhysicsContacts` | `begin[8]`, `ended[8]` (per step), `touching[8]` (kept), counts, `IsTouching/Began` — Box2D solid contacts |
 | `SensorOverlap` | `entered[8]`, `exited[8]` (per step), `inside[16]` (kept), counts, `IsInside` — Box2D sensor overlaps |
 | `TimeScale` | `scale` (0..1; velocity scaled around each step, momentum kept), engine scratch |
+| `HitFlash` (`Effects.hpp`) | `colour` (a = peak mix), `duration` (fade s), `hold` (full-strength s), `elapsed` — sprite mixed towards the colour (silhouette pass) |
+| `Blink` | `period`, `remaining`, `hiddenAlpha`, `elapsed` — alpha toggle, ends visible |
+| `AlphaFade` | `Tween alpha`, `keepAtEnd` — alpha from a tween (not `Fade`: raylib's `Fade()` clashes) |
+| `TweenTransform` | `Tween tween`, `offsetFrom/To`, `scaleFrom/To`, `rotationFrom/To`, `keepAtEnd` — render-only |
+| `CameraShake` | `trauma`, `decay`/s, `maxOffset`, `frequency`, `seed`, `time`, `offset` (out) — trauma² × value noise |
 | `AudioSource` | sound ref, volume, autoPlay |
 | `Tags` | `IsPlayer IsEnemy IsWall IsDead IsGrounded IsStatic IsBullet IsParticle` |
 
@@ -267,7 +272,8 @@ struct FSMTransition { StateID from /*FSM_NULL_STATE = any*/, to; FSMCondition c
 | `PhysicsStepSystem` | `Update(World&, float)` | `world.physics.Step(step)` + `SyncTransforms()`; register in `FixedPhysics` to opt in |
 | `HealthSystem` | `Update(Registry&)` | legacy hp<=0 cleanup path |
 | `AnimationSystem` | `Update(Registry&, float)` | advances `Animator` frames |
-| `RenderSystem2D` | `Submit(Registry&, RenderQueue&, float alpha = 1)` | submits visible `Transform2D + Sprite` (interpolated by alpha) to a `RenderQueue`; sort key `Sprite::layer`, `y + Sprite::sortOffset`, texture, entity id |
+| `RenderSystem2D` | `Submit(Registry&, RenderQueue&, float alpha = 1)` | submits visible `Transform2D + Sprite` (interpolated by alpha) to a `RenderQueue`; sort key `Sprite::layer`, `y + Sprite::sortOffset`, texture, entity id. Applies the entity's effects (`Effects::Resolve` → `RenderFx`: flash, alpha, offset, scale, rotation) to the draw only |
+| `EffectsSystem` | `Update(Registry&, float)` | `Phase::FrameEffects`, real frame dt: advances `HitFlash`/`Blink`/`AlphaFade`/`TweenTransform`/`CameraShake`, removes finished ones. Helpers in `namespace Effects`: `Flash`, `BlinkFor`, `FadeAlphaTo`, `Pop`, `Shake(reg[, e], trauma)`, `ShakeOffset`, `Clear`, `Resolve`; pure `Advance`/`Done` per component |
 
 There is no `AISystem` — it was deleted when FSM/GOAP/Utility landed. Removed with the Box2D port
 (physics step 5, 2026-12-05): `SolidCollisionSystem`, `CollisionSystem2D`, `SensorSystem`,
@@ -393,6 +399,9 @@ class Renderer2D {
     void DrawTexture(Texture2D, Rect dest, Color4 tint = ...);
     void DrawTextureNPatch(Texture2D, NPatchInfo, Rect dest, Vec2 origin = {}, float rot = 0, Color4 = ...);
     void DrawSpriteEx(Texture2D, Rect src, Vec2 pos, Vec2 origin, float rotation, float scale, Color4 = ...);
+    // Hit flash: the same quad as a silhouette (rgb = colour, a = texel.a × colour.a); built-in
+    // shader loaded on first use (GL 3.3 / GLES 2), one extra draw call. SpriteDraw::flash uses it.
+    void DrawSpriteSilhouette(TextureHandle, Rect src, Vec2 pos, Vec2 origin, float rot, float scale, Color4);
     void DrawText(Font, const std::string&, Vec2 pos, float size, float spacing, Color4);
     void DrawTextSimple(const std::string&, Vec2 pos, int size, Color4);
     void DrawRect(Rect, Color4);          void DrawRectLines(Rect, float thick, Color4);
@@ -420,7 +429,7 @@ game   = (screen - offset) / scale
 ```cpp
 void Init(Vec2 target, Vec2 offset, float zoom = 1.f);
 void Follow(Vec2 worldPos, float lerpSpeed, float dt);
-void Shake(float intensity, float duration);      void Update(float dt);
+void SetShakeOffset(Vec2);  Vec2 GetShakeOffset() const;   // render offset (CameraShake), target untouched
 void SetZoom/SetRotation/SetOffset/SetTarget;     float GetZoom() const; Vec2 GetTarget() const;
 Vec2 ScreenToWorld(Vec2) const;  Vec2 WorldToScreen(Vec2) const;
 const ::Camera2D& GetRaylibCamera() const;        // (raylib type)
@@ -454,6 +463,20 @@ emitted front-facing so mirrored parts survive back-face culling). `Stats()` has
 
 `Camera2D::GetWorldRect(gameW, gameH)` — visible world rect (bounding box if rotated); used by the queue
 and `TilemapRenderSystem`.
+
+---
+
+## tween/ — easing, Tween, noise (shared by UI and gameplay)
+
+Guide: `docs/guide/effects.md`. Headless, no allocation.
+
+| File | What |
+|---|---|
+| `Easing.hpp/.cpp` | `enum class Ease` (17: Linear, In/Out/InOut Quad·Cubic·Sine, In/OutExpo, In/Out/InOutBack, OutElastic, OutBounce), `ApplyEase(e, t)` (exact 0 / 1 at the ends, t clamped), `EaseIsMonotonic`, `EaseName`, `EaseFromName` |
+| `Tween.hpp` | `struct Tween {from, to, duration, elapsed, delay, ease, TweenMode mode {Once, Loop, PingPong}, done}`; `Tweens::Make`, `Advance(t, dt)` (true once when a Once tween ends; loops wrap; any dt safe), `Fraction`, `Progress`, `Sample`, `Restart` |
+| `Noise.hpp` | `Noise::Hash(seed, i)`, `Noise::Value1D(seed, x)` — deterministic smooth noise in −1..1 |
+
+`UITweener` (ui/animation) runs every UI tween on a `Tween`; the UI's easing is this one.
 
 ---
 
@@ -595,8 +618,9 @@ Widgets: `UIPanel` (container, flex, bg color/texture), `UILabel`, `UIButton`, `
 `soundHover`, …) and resolves them through `ctx.resources` — widgets never see a path.
 Layout: `LayoutEngine::Solve(node, parentRect)` with a 9-point `Anchor` + margins, and
 `FlexLayout` (Row/Col, justify, align, gap). Styling: `UITheme` from `ThemeDB`, per-widget overrides via
-`UIStyleSheet`. Animation: `UIAnimator` (fluent `TweenPositionY/TweenOpacity/TweenScale`, `SetEase`,
-`SetDelay`, `OnComplete`) and `UITransition` (fade/slide/scale).
+`UIStyleSheet`. Animation: `ctx.Tween(node, &value, to, seconds)` → `UITweenRef`
+(`.Ease(e).Delay(s).From(v).Then(fn)`), owned by the canvas's `UITweener`; easing and the tween value
+type are the shared `engine/tween/` core.
 
 Android multi-touch rules baked into the widgets: a button click is an **active→inactive transition**
 over `touchPoints`; the slider tracks the first finger that started on it; `UITextInput` focuses on a

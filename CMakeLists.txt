@@ -54,6 +54,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "engine/world/*.cpp"
     "engine/physics/*.cpp"
     "engine/anim/*.cpp"
+    "engine/tween/*.cpp"
     "engine/ui/*.cpp"
     "engine/ui/core/*.cpp"
     "engine/ui/style/*.cpp"
@@ -94,21 +95,26 @@ target_link_directories(MyGame PRIVATE
 
 set_target_properties(MyGame PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-# ── UI Lab (touch UI test app, apps/uilab) ───────
-# Mirrors `scons app=uilab`. Run from the repo root: ./build/UILab [--selftest]
-file(GLOB_RECURSE UILAB_SOURCES CONFIGURE_DEPENDS "apps/uilab/src/*.cpp")
+# ── Lab apps (apps/uilab, apps/animlab) ─────────
+# Mirror `scons app=uilab` / `scons app=animlab`. Run from the repo root: ./build/UILab [--selftest],
+# ./build/AnimLab [--selftest]. Both compile the shared harness apps/labkit; neither includes the other.
+file(GLOB LABKIT_SOURCES CONFIGURE_DEPENDS "apps/labkit/src/*.cpp")
 
-add_executable(UILab ${UILAB_SOURCES})
-target_include_directories(UILab PRIVATE "apps/uilab/src")
-target_link_libraries(UILab
-    PRIVATE zhenzhu-engine
-    PRIVATE raylib
-    PRIVATE GL m pthread dl rt X11
-)
-target_link_directories(UILab PRIVATE
-    "${RAYLIB_LIB_DIR}"
-)
-set_target_properties(UILab PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+function(add_lab_app target dir)
+    file(GLOB_RECURSE LAB_SOURCES CONFIGURE_DEPENDS "${dir}/src/*.cpp")
+    add_executable(${target} ${LAB_SOURCES} ${LABKIT_SOURCES})
+    target_include_directories(${target} PRIVATE "${dir}/src" "apps/labkit/src")
+    target_link_libraries(${target}
+        PRIVATE zhenzhu-engine
+        PRIVATE raylib
+        PRIVATE GL m pthread dl rt X11
+    )
+    target_link_directories(${target} PRIVATE "${RAYLIB_LIB_DIR}")
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endfunction()
+
+add_lab_app(UILab   "apps/uilab")    # UI / touch framework
+add_lab_app(AnimLab "apps/animlab")  # animation framework
 
 # ── Engine tests (headless, tests/) ──────────────
 # Mirrors `scons app=tests`. Never opens a window. Run: ./build/EngineTests [name-filter]

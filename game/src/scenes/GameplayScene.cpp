@@ -55,7 +55,7 @@ void GameplayScene::OnEnter()
         });
     // Fixed step: spawn waves, then the simulation (control → physics → contacts → gameplay → late).
     m_World.Add<EnemySpawnerSystem>(Phase::FixedControl, rm, spawnInterval, maxEnemies, spawnRadius);
-    AddGameplaySystems(m_World);
+    AddGameplaySystems(m_World, LoadCombatFeedback(dm->gameConfig));   // + EffectsSystem (FrameEffects)
 
     SetupTilemap();
     SpawnWalls();
@@ -65,6 +65,9 @@ void GameplayScene::OnEnter()
     float hh = renderer->GetGameHeight() * 0.5f;
     auto& pTrans = m_Registry.Get<Transform2D>(m_Player);
     m_Camera.Init(pTrans.position, {hw, hh}, 1.f);
+    // Camera rig: holds the CameraShake that combat feedback adds trauma to (Effects::Shake).
+    m_CameraRig = m_Registry.CreateEntity();
+    m_Registry.Emplace<CameraShake>(m_CameraRig, LoadCameraShake(dm->gameConfig));
 
     BuildHud();
 }
@@ -87,7 +90,8 @@ void GameplayScene::OnExit()
     // Systems (the spawn handler captures `this`), then every entity (pooled bullets included),
     // then the pools: nothing is left pointing into a destroyed pool.
     m_World.Clear();
-    m_Player = entt::null;
+    m_Player    = entt::null;
+    m_CameraRig = entt::null;
     m_Hud.RemoveAllChildren();
 }
 
@@ -118,9 +122,10 @@ void GameplayScene::Update(float dt)
             m_Registry.Get<AimPosition>(m_Player).world =
                 m_Camera.ScreenToWorld(renderer->ScreenToGame(aimScreen));
     }
-    m_Camera.Update(dt);
+    m_World.Update(dt);   // FrameInput: ScriptSystem, SpawnSystem; FrameEffects: EffectsSystem
 
-    m_World.Update(dt);   // FrameInput: ScriptSystem, SpawnSystem
+    // Shake = a render offset on the camera (the follow target above is untouched).
+    m_Camera.SetShakeOffset(Effects::ShakeOffset(m_Registry, m_CameraRig));
 }
 
 void GameplayScene::Render()

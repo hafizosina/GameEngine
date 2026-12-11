@@ -36,7 +36,8 @@ Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` 
   `UIDragDrop`, `UIFloatingText`, `UIPageDots`, `UIRecycleList`; plus `UITween`, `TextureFill`,
   `engine/text/`, `engine/ui/screens/`. All widgets ported to pointer capture.
 - Java `ZhenzhuActivity` + `AndroidBridge`: insets, share sheet, Downloads, native text dialog.
-- Gradle flavors `game` / `uilab`; UI Lab app lives in `apps/uilab/`.
+- Gradle flavors `game` / `uilab` / `animlab`. Test apps: UI Lab `apps/uilab/` (UI + touch only),
+  Anim Lab `apps/animlab/` (animation only, split out 2026-12-11), shared harness `apps/labkit/`.
 
 Guide: [../guide/ui.md](../guide/ui.md).
 
@@ -44,6 +45,12 @@ Guide: [../guide/ui.md](../guide/ui.md).
 (registry, pools, systems in phases `Fixed*` / `Frame*`); `GameplayScene` registers its systems by phase
 and has no system members. The Box2D world is `World::physics`. Not yet checked
 by running `./build/MyGame` by eye.
+
+**Animation (`docs/design/animation.md`): stages 1, 4 and 6a done; test app Anim Lab (`apps/animlab`).** Skeleton core + Rig Lab (stage 1),
+IK constraints and the procedural stretch / squash layer (stage 4), shared tween core in `engine/tween/`
+and effect components (`HitFlash`, `Blink`, `AlphaFade`, `TweenTransform`, `CameraShake`) with the
+Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5 (controller,
+skins / facing, sockets) is written but uncommitted in worktree `agent-afc74f53321455e9e`.
 
 **Physics + combat (Box2D v3, `docs/design/physics-combat.md`, 2026-12-05): steps 1–6 done.**
 - Step 5, demo port: player, slimes, pellets (solid `bullet` bodies) and wall segments are Box2D bodies;
@@ -60,16 +67,21 @@ by running `./build/MyGame` by eye.
   [../guide/physics.md](../guide/physics.md), [../guide/combat.md](../guide/combat.md).
 - **Not checked by eye yet** (`./build/MyGame` / the APK not run): the feel of knock-back, hit-stop and
   the numbers in `"combat"` need a play session. No `attack` touch binding on Android yet.
+- Hit feedback (2026-12-11 merge): `CombatFeedback` flashes every hit target, blinks the player through
+  its i-frames and shakes the camera (`game_config.json` `"feedback"`; [../guide/combat.md](../guide/combat.md#feedback)).
 - Left: tilemap bodies for solid tile layers (design §5), animation hooks for hitboxes (animation
-  stage 5), enemy projectiles, hit feedback (flash / i-frame blink). Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
+  stage 5), enemy projectiles, death effects / hit sparks / damage numbers. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
 
 ---
 
 ## Verified
 
 **Linux**
-- `scons`, `scons app=uilab` and the CMake targets build with 0 warnings.
-- `./build/UILab --selftest`: **27/27** (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
+- `scons`, `scons app=uilab`, `scons app=animlab`, `scons app=tests` and the CMake targets build with
+  0 warnings (2026-12-11).
+- `./build/AnimLab --selftest`: **45/45** (Rig Lab: pose, events, IK drag, bend, stretch, squash;
+  Effects Lab: easing, flash, fade, blink, pop, shake).
+- `./build/UILab --selftest`: **88/88** (2026-12-11; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
   long press, two buttons at once, 5 fingers lifted out of order, joystick + fire, radial menu, scroll vs.
   click).
 
@@ -102,7 +114,8 @@ dialog that replaces the missing soft keyboard. The x86_64 emulator can't run th
 
 ## Testing
 
-Two automated tests: `./build/UILab --selftest` (UI, needs a display) and `./build/EngineTests`
+Three automated tests: `./build/UILab --selftest` (UI + touch, needs a display), `./build/AnimLab
+--selftest` (animation, needs a display) and `./build/EngineTests`
 (headless, `scons app=tests`; scene manager, resource handles, `World`, Box2D wrapper, the demo's
 simulation and combat — 59 tests, see `docs/guide/build.md`; ASan
 variant via `sanitize=1`). Everything else is "it compiles, then run `./build/MyGame` (or the APK)

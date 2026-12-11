@@ -1,5 +1,5 @@
 // Tests 4–6: joystick + action buttons, radial menu, scroll list + sliders.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "input/InputManager.hpp"
 #include "ui/widgets/UIJoystick.hpp"
 #include "ui/widgets/UIRadialMenu.hpp"
