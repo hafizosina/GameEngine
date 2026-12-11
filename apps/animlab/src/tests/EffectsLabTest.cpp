@@ -1,8 +1,8 @@
-// Test 18: Effects Lab — the shared tween core and the gameplay effect components (stage 6a), drawn
+// Anim Lab screen 2: Effects Lab — the shared tween core and the gameplay effect components (stage 6a), drawn
 // through the same RenderSystem2D + RenderQueue path as the game: tap a coin to hit-flash it, fade
 // the coins out / in, blink one, pop them, shake the stage (CameraShake as a render offset). Below,
 // one plot per easing curve with a dot running along it (a PingPong Tween).
-#include "LabTest.hpp"
+#include "AnimLabTests.hpp"
 #include "core/ServiceLocator.hpp"
 #include "ecs/components/Sprite.hpp"
 #include "ecs/components/Transform2D.hpp"

@@ -1,5 +1,5 @@
 // Test 9: texture fill modes (UIImage / UIPanel / UIButton): stretch, nine-slice, tile, …
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "core/ServiceLocator.hpp"
 #include "resources/ResourceManager.hpp"
 #include "ui/widgets/UIImage.hpp"

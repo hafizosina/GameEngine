@@ -1,5 +1,5 @@
 // Test 10: screens, popups, dialogs, toasts and the Back button.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "ui/core/UICanvas.hpp"
 #include "ui/screens/UIDialog.hpp"
 #include "ui/screens/UIPopupLayer.hpp"

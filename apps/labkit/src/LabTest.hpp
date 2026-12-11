@@ -16,9 +16,11 @@ class InputManager;
 class UISystem;
 class Window;
 class UICanvas;
+struct LabApp;
 
 // What a test can reach while it builds and runs.
 struct LabEnv {
+    const LabApp* app        = nullptr;   // which lab this is (title, file names)
     LabLog*       log        = nullptr;
     UINode*       fullscreen = nullptr;   // full-screen layer (ignores the safe area), cleared per test
     InputManager* input      = nullptr;
@@ -32,7 +34,7 @@ struct LabEnv {
     std::function<std::vector<std::string>()> testNames;
 };
 
-// One screen of the lab. Widgets are rebuilt every time the test is shown; counters live in
+// One screen of a lab (UI Lab, Anim Lab). Widgets are rebuilt every time the test is shown; counters live in
 // the test object, so going back to a test keeps its numbers.
 class LabTest {
 public:
@@ -46,27 +48,7 @@ public:
     virtual StatList    Stats() const = 0;
 };
 
-std::vector<std::unique_ptr<LabTest>> MakeLabTests();
-
-// One factory per test (tests/*.cpp).
-std::unique_ptr<LabTest> MakeDeviceTest();
-std::unique_ptr<LabTest> MakeButtonTest();
-std::unique_ptr<LabTest> MakeMultiTouchTest();
-std::unique_ptr<LabTest> MakeJoystickTest();
-std::unique_ptr<LabTest> MakeRadialTest();
-std::unique_ptr<LabTest> MakeScrollSliderTest();
-std::unique_ptr<LabTest> MakeLayoutTest();
-std::unique_ptr<LabTest> MakeTextTest();
-std::unique_ptr<LabTest> MakeSliceTest();
-std::unique_ptr<LabTest> MakeDragDropTest();
-std::unique_ptr<LabTest> MakeScreensTest();
-std::unique_ptr<LabTest> MakeTogglesBarsTest();
-std::unique_ptr<LabTest> MakeTabsCarouselTest();
-std::unique_ptr<LabTest> MakeBigListTest();
-std::unique_ptr<LabTest> MakeHudTest();
-std::unique_ptr<LabTest> MakeTranslationsTest();
-std::unique_ptr<LabTest> MakeRigLabTest();
-std::unique_ptr<LabTest> MakeEffectsLabTest();
+// The summary screen every lab ends with (verdict list, note, share / save the report).
 std::unique_ptr<LabTest> MakeSummaryTest();
 
 // ── Small helpers for building UI in code ───────────────────────────────────

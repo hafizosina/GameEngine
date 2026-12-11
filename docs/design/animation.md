@@ -126,7 +126,7 @@ AnimationData                ◀── AnimTracks   { track[4]: anim, time, spee
   a hitch, loop / once / hold.
 - `DrawTexturedMesh` in `Renderer2D`; `SkeletonRenderSystem`.
 - **Debug overlay (F4):** bones as lines with joints, bone names on hover, current animation and time.
-- **Rig Lab** (screen in `apps/uilab` or its own app): load a skeleton, play / scrub animations, toggle
+- **Rig Lab** (screen 1 of the Anim Lab app, `apps/animlab`): load a skeleton, play / scrub animations, toggle
   bones / meshes overlay. Doubles as the Android device check.
 - **Selftest:** world transforms against hand-computed matrices for each inherit mode, curve sampling,
   event exactly-once with fixed and hitching `dt`.

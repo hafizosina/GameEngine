@@ -5,7 +5,7 @@ stretch** (and shear); slots draw region attachments in a draw order; animations
 seconds and fire events. IK constraints (one-bone aim, two-bone with stretch) correct the pose after
 the animation, and a procedural layer lets game code squash / stretch / turn bones on top of it. Design and later stages: [../design/animation.md](../design/animation.md).
 
-Code: `engine/anim/`. Test screen: **Rig Lab** in the UI Lab (`./build/UILab`, screen 17).
+Code: `engine/anim/`. Test app: the **Anim Lab** (`scons app=animlab && ./build/AnimLab`), screen 1 **Rig Lab** — see [Anim Lab](#anim-lab-test-app).
 
 ---
 
@@ -289,10 +289,27 @@ overshoot, < 1 jiggles), `AtRest(s, target)`.
 
 ---
 
+## Anim Lab (test app)
+
+```bash
+scons app=animlab && ./build/AnimLab          # desktop, mouse
+./build/AnimLab --selftest                    # synthetic touches, 45 checks → animlab-selftest.txt
+ANIMLAB_SCREEN=1 ./build/AnimLab              # open screen 2 (Effects Lab) directly
+bash scripts/build-android.sh debug animlab   # APK: com.zhenzhu.animlab, label "Anim Lab"
+```
+
+The Anim Lab tests **only** the animation framework (`engine/anim`, `engine/tween`, the effect
+components); the UI / touch framework has its own app, the UI Lab ([ui.md](ui.md#ui-lab-test-app)).
+Both use the shared lab harness `apps/labkit/` (screen frame, Works / Broken verdicts, report,
+summary screen, `LabScript` self-test steps) and never include each other. Screens: 1 Rig Lab, 2
+Effects Lab ([effects.md](effects.md)), 3 summary. Logcat tag `ZhenzhuAnimLab`. New animation screens
+(controller, skins, sockets…) go here: add a `tests/*.cpp` with a `Make…Test()` factory, list it in
+`MakeAnimLabTests()` and add its checks to `BuildAnimLabSelfTest` (`apps/animlab/src/AnimLabApp.cpp`).
+
 ## Rig Lab
 
-UI Lab screen 17 (`UILAB_SCREEN=16 ./build/UILab` opens on it). Two copies of `rig.stickman`
-(`apps/uilab/config/rig/stickman.json`, atlas from `apps/uilab/tools/make_rig_texture.py`), the right one
+Anim Lab screen 1 (`./build/AnimLab` opens on it). Two copies of `rig.stickman`
+(`apps/animlab/config/rig/stickman.json`, atlas from `apps/animlab/tools/make_rig_texture.py`), the right one
 mirrored, play `reach_land`: a jump, a squash on landing (root `scaleY` 0.7 / `scaleX` 1/0.7, the head
 `noScale`), a forearm stretch (`scaleX` 1 → 1.4), a hand swap to a fist, a torso colour flash, the arm
 moving behind the body (draw order) and `jump` / `land` events. Buttons: Play / Pause, Step (1/60 s),

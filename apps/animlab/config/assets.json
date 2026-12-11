@@ -1,0 +1,8 @@
+{
+    "assets": [
+        {"id": "font.ui", "type": "FONT", "real": "assets/fonts/ui.ttf", "placeholder": ""},
+        {"id": "tex.icon.coin", "type": "TEXTURE", "real": "assets/textures/coin.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.rig.parts", "type": "TEXTURE", "real": "assets/textures/rig_parts.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "rig.stickman", "type": "DATA", "real": "config/rig/stickman.json", "placeholder": ""}
+    ]
+}

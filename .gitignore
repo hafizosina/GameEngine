@@ -55,6 +55,7 @@ android/jni/arm64-v8a/
 vendor/raylib/android/
 vendor/raylib/build-android/
 uilab-selftest.txt
+animlab-selftest.txt
 
 # Claude Code agent worktrees
 .claude/worktrees/

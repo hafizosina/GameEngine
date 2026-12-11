@@ -257,13 +257,20 @@ Example covering all layout features: `apps/uilab/config/ui/layout_test.json`.
 
 ```bash
 scons app=uilab && ./build/UILab              # desktop, mouse
-./build/UILab --selftest                      # synthetic multi-touch, 40 checks → uilab-selftest.txt
+./build/UILab --selftest                      # synthetic multi-touch, 88 checks → uilab-selftest.txt
 UILAB_SCREEN=4 ./build/UILab                  # open screen 5 directly
 bash scripts/build-android.sh debug uilab     # APK: com.zhenzhu.uilab, label "UI Lab"
 ```
 
-Eleven screens: device & safe area, buttons, multi-touch, joystick + buttons, radial menu, scroll +
-slider, JSON layout, text input, texture fill modes, drag & drop, summary. `UILAB_FILL_MODE=<0..8>`
+The UI Lab tests **only** the UI / touch framework (`engine/ui`, `engine/input` pointers,
+`engine/text`). Animation has its own lab app, the **Anim Lab** (`apps/animlab`,
+[animation.md](animation.md#anim-lab-test-app)), so each framework is tested on its own. The two
+apps share only the lab harness in `apps/labkit/` (screen frame, verdicts, report, summary screen,
+`LabScript` self-test steps); neither includes the other.
+
+Seventeen screens: device & safe area, buttons, multi-touch, joystick + buttons, radial menu, scroll +
+slider, JSON layout, text input, texture fill modes, drag & drop, screens & popups, toggles & bars,
+tabs & carousel, big list, HUD, translations, summary. `UILAB_FILL_MODE=<0..8>`
 opens the texture screen on one mode (screenshots). Each has *what to do / what should happen*, **Works / Broken** buttons
 and live measurements. The summary exports a Markdown report (device, verdicts, measurements, last 300
 pointer events, engine warnings) through the Android share sheet and saves it to Downloads (plus the

@@ -15,6 +15,7 @@ is and isn't done, read `docs/handoff/05-current-state.md`.
 engine/    core platform data assets resources async pool ecs physics renderer input
            audio scene ui tilemap utils world anim   ← generic, reusable; no game types in here
 game/      config/ (6 JSON files)  assets/  src/{main.cpp, assets/, ai/, dev/, entities/, scenes/}
+apps/      uilab/ (UI + touch test app)  animlab/ (animation test app)  labkit/ (their shared harness)
 android/   gradle project      scripts/   android build helpers
 docs/      guide/ (how to use) · rules.md (12 rules) · design/ (not built yet) · handoff/ (project state)
 ```
@@ -161,3 +162,4 @@ Full list with locations: `docs/handoff/02-rules.md` § Known deviations.
 | Loading an asset twice by path | load by ID; `ResourceManager` caches |
 | GPU/audio call from an async callback | queue it through `MainThreadDispatcher` |
 | Writing docs about code that doesn't exist yet | that belongs in `docs/design/`, with a status line |
+| An animation screen in the UI Lab (or a UI screen in the Anim Lab) | UI/touch and animation are tested apart: `apps/uilab` vs `apps/animlab`; only `apps/labkit` is shared, `engine/ui` and `engine/anim` never include each other |

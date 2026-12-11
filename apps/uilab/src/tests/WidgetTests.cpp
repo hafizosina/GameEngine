@@ -1,5 +1,5 @@
 // Tests: toggles & bars, tabs & carousel, big recycled list.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "platform/AndroidBridge.hpp"
 #include "ui/layout/UILayoutLoader.hpp"
 #include "ui/widgets/UIPageDots.hpp"

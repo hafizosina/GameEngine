@@ -9,7 +9,6 @@ namespace Zhenzhu {
 
 namespace {
     constexpr size_t kMaxEvents = 300;
-    const char*      kTag       = "ZhenzhuUILab";
 
     double Now() {
         using namespace std::chrono;
@@ -19,18 +18,23 @@ namespace {
 
 LabLog::LabLog() : m_Start(Now()) {}
 
+void LabLog::SetTitle(const std::string& title, const std::string& logcatTag) {
+    m_Title = title;
+    m_Tag   = logcatTag;
+}
+
 double LabLog::Elapsed() const { return Now() - m_Start; }
 
 void LabLog::SetInfo(const std::string& key, const std::string& value) {
     for (auto& kv : m_Info)
         if (kv.first == key) { kv.second = value; return; }
     m_Info.push_back({ key, value });
-    AndroidBridge::Logcat(kTag, "info " + key + " = " + value);
+    AndroidBridge::Logcat(m_Tag, "info " + key + " = " + value);
 }
 
 void LabLog::SetVerdict(const std::string& test, const std::string& verdict) {
     m_Verdicts[test] = verdict;
-    AndroidBridge::Logcat(kTag, "verdict [" + test + "] " + verdict);
+    AndroidBridge::Logcat(m_Tag, "verdict [" + test + "] " + verdict);
 }
 
 void LabLog::SetStats(const std::string& test, const StatList& stats) {
@@ -47,12 +51,12 @@ void LabLog::Event(const std::string& line) {
     std::snprintf(stamp, sizeof(stamp), "%8.3f ", Elapsed());
     m_Events.push_back(stamp + line);
     if (m_Events.size() > kMaxEvents) m_Events.pop_front();
-    AndroidBridge::Logcat(kTag, line);
+    AndroidBridge::Logcat(m_Tag, line);
 }
 
 std::string LabLog::Report(const std::vector<std::string>& order) const {
     std::string r;
-    r += "# Zhenzhu UI Lab report\n\n";
+    r += "# " + m_Title + " report\n\n";
 
     std::time_t t = std::time(nullptr);
     char date[64];

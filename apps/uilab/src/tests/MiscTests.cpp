@@ -1,5 +1,5 @@
-// Tests 7–8 and the summary: JSON layout, text input, log export.
-#include "LabTest.hpp"
+// Tests 7–8: JSON layout, text input.
+#include "UiLabTests.hpp"
 #include "platform/AndroidBridge.hpp"
 #include "ui/layout/UILayoutLoader.hpp"
 #include "ui/widgets/UITextInput.hpp"
@@ -137,116 +137,10 @@ private:
     bool m_WasFocused = false;
 };
 
-// ── Summary ──────────────────────────────────────────────────────────────────
-
-class SummaryTest : public LabTest {
-public:
-    std::string Name() const override { return "Summary"; }
-    std::string Instructions() const override {
-        return "Check the list: every test should have Works or Broken. Optionally type a note about "
-               "anything odd. Then tap \"Share log\" and send it to Claude (or paste it into the chat). "
-               "\"Save to Downloads\" keeps a copy on the phone.";
-    }
-    std::string Expected() const override {
-        return "The share sheet opens with the report as text. Save shows where the file went.";
-    }
-
-    void Build(UINode& area, LabEnv& env) override {
-        m_Env = &env;
-        auto* col = AddColumn(area, 14.f, Align::Stretch);
-        col->fitContent = false;
-        col->SetStretch(Edges(24.f, 16.f));
-        m_List = AddLabel(*col, "", 22, kThemeText, true);
-        auto* note = col->Add<UITextInput>("Note for Claude (optional)");
-        note->size        = { 0.f, 64.f };
-        note->text        = m_Note;
-        note->maxLength   = 300;
-        note->dialogTitle = "Note for Claude";
-        note->onChange    = [this](const std::string& t) { m_Note = t; m_Env->log->SetNote(t); };
-
-        auto* row = AddRow(*col, 16.f);
-        auto* share = AddButton(*row, "Share log", { 220.f, 72.f }, [this] { Share(); });
-        share->color = { 60, 186, 111, 255 };
-        AddButton(*row, "Save to Downloads", { 280.f, 72.f }, [this] { Save(); });
-        m_Status = AddLabel(*col, m_StatusText, 22, { 224, 165, 38, 255 }, true);
-    }
-
-    void Update(float, LabEnv& env) override {
-        if (!m_List) return;
-        std::string t;
-        int rated = 0, broken = 0, n = 0;
-        for (const auto& name : env.testNames()) {
-            if (name == Name()) continue;
-            std::string v = env.log->Verdict(name);
-            ++n;
-            if (!v.empty()) ++rated;
-            if (v == "Broken") ++broken;
-            t += (v.empty() ? "  -  " : (v == "Works" ? "  ok  " : "  XX  ")) + name
-               + (v.empty() ? "   (not rated)" : "   " + v) + "\n";
-        }
-        m_List->text = std::to_string(rated) + " of " + std::to_string(n) + " rated, "
-                     + std::to_string(broken) + " broken\n\n" + t;
-        m_Status->text = m_StatusText;
-    }
-
-    StatList Stats() const override { return {}; }
-
-private:
-    static std::string FileName() {
-        std::time_t now = std::time(nullptr);
-        char b[64];
-        std::strftime(b, sizeof(b), "zhenzhu-uilab-%Y%m%d-%H%M%S.md", std::localtime(&now));
-        return b;
-    }
-    void Share() {
-        std::string r = m_Env->report();
-        if (AndroidBridge::ShareText("Zhenzhu UI Lab report", r)) {
-            m_StatusText = "Share sheet opened (" + std::to_string(r.size()) + " bytes).";
-        } else {
-            m_StatusText = "No share sheet on this platform: saved instead -> " + AndroidBridge::SaveToDownloads(FileName(), r);
-        }
-        m_Env->log->Event("summary: share pressed");
-    }
-    void Save() {
-        std::string where = AndroidBridge::SaveToDownloads(FileName(), m_Env->report());
-        m_StatusText = where.empty() ? "Save FAILED (see logcat)" : "Saved: " + where;
-        m_Env->log->Event("summary: saved to " + where);
-    }
-
-    LabEnv*     m_Env    = nullptr;
-    UILabel*    m_List   = nullptr;
-    UILabel*    m_Status = nullptr;
-    std::string m_Note, m_StatusText;
-};
-
 } // namespace
 
 std::unique_ptr<LabTest> MakeLayoutTest()  { return std::make_unique<LayoutTest>(); }
 std::unique_ptr<LabTest> MakeTextTest()    { return std::make_unique<TextTest>(); }
-std::unique_ptr<LabTest> MakeSummaryTest() { return std::make_unique<SummaryTest>(); }
 
-std::vector<std::unique_ptr<LabTest>> MakeLabTests() {
-    std::vector<std::unique_ptr<LabTest>> t;
-    t.push_back(MakeDeviceTest());
-    t.push_back(MakeButtonTest());
-    t.push_back(MakeMultiTouchTest());
-    t.push_back(MakeJoystickTest());
-    t.push_back(MakeRadialTest());
-    t.push_back(MakeScrollSliderTest());
-    t.push_back(MakeLayoutTest());
-    t.push_back(MakeTextTest());
-    t.push_back(MakeSliceTest());
-    t.push_back(MakeDragDropTest());
-    t.push_back(MakeScreensTest());
-    t.push_back(MakeTogglesBarsTest());
-    t.push_back(MakeTabsCarouselTest());
-    t.push_back(MakeBigListTest());
-    t.push_back(MakeHudTest());
-    t.push_back(MakeTranslationsTest());
-    t.push_back(MakeRigLabTest());
-    t.push_back(MakeEffectsLabTest());
-    t.push_back(MakeSummaryTest());
-    return t;
-}
 
 } // namespace Zhenzhu

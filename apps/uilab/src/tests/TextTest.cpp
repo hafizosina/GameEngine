@@ -1,5 +1,5 @@
 // Test: translations, shrink-to-fit, rich text.
-#include "LabTest.hpp"
+#include "UiLabTests.hpp"
 #include "renderer/Renderer2D.hpp"
 #include "text/Localization.hpp"
 #include "ui/widgets/UISlider.hpp"

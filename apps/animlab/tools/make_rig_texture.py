@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generates the Rig Lab body-part atlas (apps/uilab/assets/textures/rig_parts.png).
+"""Generates the Rig Lab body-part atlas (apps/animlab/assets/textures/rig_parts.png).
 
-Run from the repo root:  python3 apps/uilab/tools/make_rig_texture.py
+Run from the repo root:  python3 apps/animlab/tools/make_rig_texture.py
 
 128x64, flat colours with thick dark outlines so stretching, squash and shear are easy to see.
-Regions (x, y, w, h) — must match apps/uilab/config/rig/stickman.json:
+Regions (x, y, w, h) — must match apps/animlab/config/rig/stickman.json:
   torso      (0, 0, 20, 56)    vertical, a stripe across the chest
   legs       (24, 0, 14, 60)   vertical
   head       (44, 0, 28, 28)   circle with an eye (shows facing / mirroring)

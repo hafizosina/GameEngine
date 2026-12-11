@@ -2,7 +2,7 @@
 
 > Stage 6a of the animation plan ([../design/animation.md](../design/animation.md)). One tween /
 > easing core shared by the UI and gameplay, plus pure-data effect components for hit feedback.
-> Try everything in the UI Lab, screen **Effects Lab** (`scons app=uilab && ./build/UILab`).
+> Try everything in the Anim Lab, screen 2 **Effects Lab** (`scons app=animlab && ANIMLAB_SCREEN=1 ./build/AnimLab`).
 
 | Piece | File |
 |---|---|
@@ -159,4 +159,4 @@ m_Camera.SetShakeOffset(Effects::ShakeOffset(m_Registry, m_CameraRig));
   ends visible; fade keep / remove; shake decays to 0, is bounded and deterministic per seed;
   `RenderSystem2D` submit; no per-frame allocation (container capacities stay put); the demo's
   combat feedback through the real pipeline.
-- UI Lab `--selftest`, screen 18 "Effects Lab": taps, fades, blink, pop, shake, plots.
+- Anim Lab `--selftest`, screen 2 "Effects Lab": taps, fades, blink, pop, shake, plots.

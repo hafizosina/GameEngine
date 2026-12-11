@@ -18,9 +18,10 @@ android {
         }
     }
 
-    // One APK per app; both can be installed side by side.
+    // One APK per app; all can be installed side by side.
     //   ./gradlew assembleGameDebug    → the game      (com.zhenzhu.mygame)
     //   ./gradlew assembleUilabDebug   → the UI Lab    (com.zhenzhu.uilab)
+    //   ./gradlew assembleAnimlabDebug → the Anim Lab  (com.zhenzhu.animlab)
     // Each flavor packages its own libgame.so: scons platform=android app=<flavor>
     flavorDimensions 'app'
     productFlavors {
@@ -33,6 +34,11 @@ android {
             dimension     'app'
             applicationId 'com.zhenzhu.uilab'
             resValue      'string', 'app_name', 'UI Lab'
+        }
+        animlab {
+            dimension     'app'
+            applicationId 'com.zhenzhu.animlab'
+            resValue      'string', 'app_name', 'Anim Lab'
         }
     }
 
@@ -56,6 +62,10 @@ android {
         uilab {
             assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/uilab').get().asFile]
             jniLibs.srcDirs = ['jni/uilab']
+        }
+        animlab {
+            assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/animlab').get().asFile]
+            jniLibs.srcDirs = ['jni/animlab']
         }
     }
 
@@ -87,23 +97,31 @@ android {
 }
 
 // ── Asset staging ────────────────────────────────────────────────────────────
-// Mirrors the desktop layout inside the APK:
+// Mirrors the desktop layout inside the APK (Sync: files deleted from the source leave the APK too):
 //   game:  assets/game/assets/...        ← game/assets/
 //          assets/game/config/...        ← game/config/
 //   uilab: assets/apps/uilab/assets/...  ← apps/uilab/assets/
 //          assets/apps/uilab/config/...  ← apps/uilab/config/
-tasks.register('stageGameAssets', Copy) {
+//   animlab: assets/apps/animlab/...     ← apps/animlab/{assets,config}/
+tasks.register('stageGameAssets', Sync) {
     into layout.buildDirectory.dir('assets-staging/game')
     into('game/assets') { from '../game/assets' }
     into('game/config') { from '../game/config' }
 }
-tasks.register('stageUilabAssets', Copy) {
+tasks.register('stageUilabAssets', Sync) {
     into layout.buildDirectory.dir('assets-staging/uilab')
     into('apps/uilab/assets') { from '../apps/uilab/assets' }
     into('apps/uilab/config') { from '../apps/uilab/config' }
 }
+tasks.register('stageAnimlabAssets', Sync) {
+    into layout.buildDirectory.dir('assets-staging/animlab')
+    into('apps/animlab/assets') { from '../apps/animlab/assets' }
+    into('apps/animlab/config') { from '../apps/animlab/config' }
+}
 
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
-    if (it.name.toLowerCase().contains('uilab')) dependsOn 'stageUilabAssets'
-    else                                          dependsOn 'stageGameAssets'
+    def n = it.name.toLowerCase()
+    if      (n.contains('uilab'))   dependsOn 'stageUilabAssets'
+    else if (n.contains('animlab')) dependsOn 'stageAnimlabAssets'
+    else                            dependsOn 'stageGameAssets'
 }
