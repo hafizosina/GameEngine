@@ -19,6 +19,7 @@ std::vector<std::unique_ptr<LabTest>> MakeAnimLabTests() {
     std::vector<std::unique_ptr<LabTest>> t;
     t.push_back(MakeRigLabTest());
     t.push_back(MakeEffectsLabTest());
+    t.push_back(MakeControllerLabTest());
     return t;
 }
 
@@ -168,6 +169,73 @@ void BuildAnimLabSelfTest(LabScript& L) {
     at([&L] { L.Expect("...and the stage is back at rest", "shake offset", "0.0, 0.0"); });
     shot("fx_rest");
 
+
+    // 3. Controller & Skins (stage 5): the figure is driven only through controller params.
+    //    Real frame time: the waits are generous (walk pass 0.5 s, attack 0.4 s, hurt 0.3 s).
+    go(2);
+    at([&L] { L.Expect("knight rig loads", "skeleton",
+                       "5 bones, 6 slots, 4 animations, 1 controller, 3 facings, 1 socket"); });
+    at([&L] { L.Expect("starts in idle", "state", "idle"); });
+    at([&L] { L.Expect("sword sits on the grip socket", "sword on grip (units)", "0.000"); });
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("speed param moves idle -> walk", "state", "walk"); });
+    wait(70);
+    at([&L] { const int n = std::atoi(L.StatOf("footsteps").c_str());
+              L.ExpectTrue("walk fires footstep events", n >= 2, "footsteps = " + std::to_string(n)); });
+    at([&L] { L.Expect("sword follows while walking", "sword on grip (units)", "0.000"); });
+    shot("ctl_walk");
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("speed 0 goes back to idle", "state", "idle"); });
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    at([&L] { L.Expect("attack trigger enters attack", "state", "attack"); });
+    at([&L] { L.Expect("the transition's mix time is recorded", "last mix (s)", "0.05"); });
+    wait(45);
+    at([&L] { L.Expect("hit window opened once", "hit windows opened", "1"); });
+    at([&L] { L.Expect("hit window closed once", "hit windows closed", "1"); });
+    at([&L] { L.Expect("attack returns to idle at its end (exit time)", "state", "idle"); });
+    // interrupt "never": walking pressed mid-swing waits for the swing to end
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("walk does not interrupt an attack", "state", "attack"); });
+    wait(45);
+    at([&L] { L.Expect("walk starts after the swing", "state", "walk"); });
+    at([&L] { L.Expect("attack counted twice", "attacks", "2"); });
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    // force + priority: hurt cuts an attack
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    down(0, "ctl_hurt"); wait(1); up(0, "ctl_hurt"); wait(3);
+    at([&L] { L.Expect("hurt (force) cuts the attack", "state", "hurt"); });
+    at([&L] { L.Expect("...coming from attack", "previous", "attack"); });
+    shot("ctl_hurt");
+    wait(40);
+    at([&L] { L.Expect("hurt returns to idle", "state", "idle"); });
+    // facing skins through the controller's facing param
+    at([&L] { L.Expect("side head by default", "head draws", "head_side"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("front facing swaps the head", "head draws", "head_front"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("back facing shows the hair", "head draws", "head_back"); });
+    shot("ctl_back");
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("left = side head", "head draws", "head_side"); });
+    at([&L] { L.Expect("left is mirrored", "mirrored", "yes"); });
+    at([&L] { L.Expect("sword flips with the mirror", "sword flipped", "yes"); });
+    at([&L] { L.Expect("sword stays on the grip mirrored", "sword on grip (units)", "0.000"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("back to side, not mirrored", "mirrored", "no"); });
+    // outfits: one skin, then a skin set (red + hat)
+    at([&L] { L.Expect("plain outfit: blue body", "body draws", "body_blue"); });
+    at([&L] { L.Expect("plain outfit: no hat", "hat drawn", "no"); });
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("red skin swaps the body", "body draws", "body_red"); });
+    at([&L] { L.Expect("red skin has no hat", "hat drawn", "no"); });
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("knight set keeps the red body", "body draws", "body_red"); });
+    at([&L] { L.Expect("knight set adds the hat", "hat drawn", "yes"); });
+    shot("ctl_knight");
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("plain again", "body draws", "body_blue"); });
+    at([&L] { L.Expect("hat removed", "hat drawn", "no"); });
 }
 
 } // namespace Zhenzhu

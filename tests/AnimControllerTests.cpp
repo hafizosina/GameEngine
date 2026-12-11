@@ -12,6 +12,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <new>
+#include <fstream>
+#include <iostream>
+#include <sstream>
 #include <string>
 
 using namespace Zhenzhu;
@@ -616,4 +619,33 @@ TEST(AnimStage5NoPerFrameAllocation) {
     g_CountNews = false;
     CHECK_EQ(g_News.load(), 0L);
     CHECK(r.reg.Get<AnimController>(r.e).changes > 10u);   // it really switched states
+}
+
+// ── The Anim Lab's rigs load cleanly (run from the repo root) ─────────────────────────────────
+
+namespace {
+std::string ReadText(const char* path) {
+    std::ifstream f(path);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+} // namespace
+
+TEST(AnimLabRigsLoad) {
+    for (const char* path : { "apps/animlab/config/rig/stickman.json", "apps/animlab/config/rig/knight.json" }) {
+        const std::string text = ReadText(path);
+        CHECK(!text.empty());
+        auto r = LoadSkeletonJsonText(text, path, FakeTexture);
+        if (!r.errors.empty()) std::cerr << "    " << path << ": " << Errors(r) << "\n";
+        CHECK(r.errors.empty());
+        CHECK(r.data != nullptr);
+    }
+    auto r = LoadSkeletonJsonText(ReadText("apps/animlab/config/rig/knight.json"), "rig.knight", FakeTexture);
+    if (!r.data) return;
+    const SkeletonData& d = *r.data;
+    CHECK_EQ(d.controllers.size(), (size_t)1);
+    CHECK_EQ(d.facings.size(), (size_t)3);
+    CHECK(d.FindSocket("grip") >= 0 && d.FindSkinSet("knight") >= 0);
+    CHECK(d.FindEvent("hit") >= 0 && d.FindEvent("hit_off") >= 0 && d.FindEvent("footstep") >= 0);
 }

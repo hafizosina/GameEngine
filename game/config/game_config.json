@@ -64,6 +64,11 @@
         "player": { "invulnerability": 0.6 },
         "slime":  { "invulnerability": 0.0 }
     },
+    "animHooks": {
+        "events": { "hit": "hit", "hitOff": "hit_off", "footstep": "footstep", "spawn": "spawn" },
+        "spawnSocket": "muzzle",
+        "hitWindow": 0.12
+    },
     "feedback": {
         "enabled": true,
         "hitFlash": {
