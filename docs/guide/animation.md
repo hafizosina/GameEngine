@@ -1,11 +1,15 @@
-# Skeletal animation (stage 1: rigid parts · stage 4: IK and the procedural layer)
+# Skeletal animation (stage 1: rigid parts · stage 4: IK and the procedural layer · stage 5: controller, skins, sockets)
 
 Characters are built from textured parts on a bone hierarchy. Bones move, rotate, **scale and
 stretch** (and shear); slots draw region attachments in a draw order; animations key all of it in
 seconds and fire events. IK constraints (one-bone aim, two-bone with stretch) correct the pose after
-the animation, and a procedural layer lets game code squash / stretch / turn bones on top of it. Design and later stages: [../design/animation.md](../design/animation.md).
+the animation, and a procedural layer lets game code squash / stretch / turn bones on top of it. A
+data-defined **controller** picks the animation from parameters, **skins** and **facings** swap parts,
+**sockets** carry held items, and game **hooks** turn animation events into hits, sounds and spawns
+([Controller, skins, sockets](#controller-skins-facing-and-sockets-stage-5)). Design and later stages: [../design/animation.md](../design/animation.md).
 
-Code: `engine/anim/`. Test app: the **Anim Lab** (`scons app=animlab && ./build/AnimLab`), screen 1 **Rig Lab** — see [Anim Lab](#anim-lab-test-app).
+Code: `engine/anim/`. Test app: the **Anim Lab** (`scons app=animlab && ./build/AnimLab`): Rig Lab, Effects Lab,
+Controller & Skins, Horse Walk — see [Anim Lab](#anim-lab-test-app).
 
 ---
 
@@ -57,6 +61,8 @@ for (auto [e, ev] : reg.View<AnimEvents>().each())
 | `AnimEvents` | fixed buffer of 16 `AnimEvent {event, animation, time, intValue, floatValue, stringValue}` + `count`, `dropped`; cleared every frame |
 | `BoneOverrides` | procedural layer, fixed 8 `BoneOverride {bone, scaleX ×, scaleY ×, rotation +}`; `Set`, `SetSquash(bone, s)`, `Remove`, `Clear` — see [IK and the procedural layer](#ik-and-the-procedural-layer) |
 | `SkeletonTargets` | runtime IK targets, fixed 4 `IkTarget {constraint, hasPoint, point (skeleton space), mix, bend}`; `Set(c, point, mix)`, `SetMix`, `SetBend`, `Remove`, `Clear` |
+| `AnimController` | stage 5: `data`, `state`, `previous`, `lastTransition`, `changed` (this frame), `changes`, `pendingMix`, fixed `params[16]` — owns track 0; write it only through `AnimControllers::Set*` |
+| `SocketFollow` | stage 5: `target` entity, `socket` index, `rotationOffset`, `followRotation`, `flipSprite` — this entity's `Transform2D` follows the socket (render-only) |
 
 Play modes: `Loop` wraps (events once per pass), `Once` plays once then empties the track (pose returns
 to setup), `Hold` plays once and holds the last frame. `finished` is set by `Once` / `Hold`.
@@ -65,8 +71,10 @@ to setup), `Hold` plays once and holds the last frame. `finished` is set by `Onc
 
 | System | Phase | Does |
 |---|---|---|
+| `AnimControllerSystem` | FrameAnimation, first | per `AnimController`: at most one transition, track 0's animation / speed, facing param → skin table |
 | `SkeletonAnimSystem` | FrameAnimation | clears `AnimEvents`; per skeleton with `AnimTracks`: setup pose → advance track (events) → sample timelines |
 | `SkeletonWorldSystem` | FrameAnimation, after it | `BoneOverrides` → bone world matrices (2×3 affine, one parent-first pass, skeleton space) → IK constraints (with `SkeletonTargets`) |
+| `SocketFollowSystem` | FrameAnimation, after the world pass | `SocketFollow` entities take their socket's position / rotation (and `Interpolation`, so they draw in step) |
 | `SkeletonRenderSystem::Submit` | scene Render | every slot with an attachment → a 4-vertex mesh in the `RenderQueue` |
 
 Events fire **exactly once** for every key the track passes: a frame covers `[previous, current)`, the
@@ -140,8 +148,12 @@ Our own, format-neutral (an importer for an editor's format would load into the 
 |---|---|
 | `bones[]` | `name` (required, unique), `parent` (none = a root), `length` (0, overlay only), `x`, `y`, `rotation` (0), `scaleX`, `scaleY` (1), `shearX`, `shearY` (0), `inherit`: `normal` · `onlyTranslation` · `noRotation` · `noScale` · `noScaleOrReflection`. Any order in the file; stored parent-first. |
 | `slots[]` | `name`, `bone`, `attachment` (setup attachment name, none = empty), `color` (`#RRGGBB[AA]`). Array order = setup draw order, first = back. |
-| `skins[]` | `name` (`default` if absent; the default skin is always index 0), `attachments`: slot name → attachment name → attachment |
-| attachment | `type` (`region`, the only one in stage 1), `texture` (asset ID), `src` `[x, y, w, h]` px (whole texture), `x`, `y`, `rotation`, `scaleX`, `scaleY`, `width`, `height` (src size), `pivot` `[px, py]` 0..1 (`[0.5, 0.5]`: the point placed at x, y), `color` |
+| `skins[]` | `name` (`default` if absent; the default skin is always index 0), `attachments`: slot name → attachment name → attachment, `facings`: facing name → the same map (entries used only in that facing) |
+| `facings` | `["side", "front", "back"]` — the first is the default (stage 5) |
+| `skinSets` | name → list of skins, back to front: `{ "knight": ["red", "hat"] }` (stage 5) |
+| `sockets[]` | `name`, `bone`, `x`, `y`, `rotation` — a point on a bone that held items follow (stage 5) |
+| `controllers` | name → state machine, see [Controller JSON](#controller-json) (stage 5) |
+| attachment | `type` (`region`, the only one), `texture` (asset ID), `src` `[x, y, w, h]` px (whole texture), `x`, `y`, `rotation`, `scaleX`, `scaleY`, `width`, `height` (src size), `pivot` `[px, py]` 0..1 (`[0.5, 0.5]`: the point placed at x, y), `color` |
 | `ik[]` | IK constraints — see [IK JSON](#ik-json) |
 | `events` | name → `{int, float, string}` defaults |
 | `animations` | name → `duration` (last key if longer), `bones`, `slots`, `drawOrder`, `events` |
@@ -289,11 +301,110 @@ overshoot, < 1 jiggles), `AtRest(s, target)`.
 
 ---
 
+## Controller, skins, facing and sockets (stage 5)
+
+### Controller
+
+A controller is a state machine in the skeleton JSON that owns track 0. Gameplay never names an
+animation: it writes **parameters** (by index, resolved once), and `AnimControllerSystem` picks the state.
+
+```cpp
+#include "anim/AnimController.hpp"
+const SkeletonData*       rig  = lib->Get("rig.knight");
+const AnimControllerData* ctrl = &rig->controllers[rig->FindController("knight")];
+m_Speed  = ctrl->FindParam("speed");                 // once
+m_Attack = ctrl->FindParam("attack");
+auto& tracks = reg.Emplace<AnimTracks>(e);
+AnimControllers::Init(reg.Emplace<AnimController>(e), ctrl, tracks);   // enters "start"
+
+AnimControllers::SetFloat(reg.Get<AnimController>(e), m_Speed, speed);  // every frame
+AnimControllers::SetTrigger(reg.Get<AnimController>(e), m_Attack);      // on the press
+```
+
+Each frame `AnimControllers::Update` takes **at most one** transition: candidates in priority order
+(then any-state before from-state, then file order); the first whose exit time has passed and whose
+conditions all hold wins, unless the current state's `interrupt` rule forbids leaving it now (a
+transition with `exitTime` or `force` ignores that rule). Triggers a transition tests are reset when it
+fires. Then track 0's speed = state `speed` × `speedParam`, and the `facingParam` value becomes the
+skin facing. `AnimController::changed` / `previous` / `lastTransition` say what happened this frame.
+
+#### Controller JSON
+
+```json
+"controllers": {
+  "knight": {
+    "params": { "speed": { "type": "float" }, "attack": { "type": "trigger" },
+                "hurt": { "type": "trigger" }, "facing": { "type": "int", "default": 0 } },
+    "start": "idle",
+    "facingParam": "facing",
+    "states": {
+      "idle":   { "animation": "idle" },
+      "walk":   { "animation": "walk", "speedParam": "speed" },
+      "attack": { "animation": "attack", "mode": "hold", "interrupt": "never" }
+    },
+    "transitions": [
+      { "from": "idle", "to": "walk", "when": [ { "param": "speed", "op": ">", "value": 0.1 } ] },
+      { "from": "any", "to": "attack", "when": [ { "param": "attack" } ], "mix": 0.05 },
+      { "from": "attack", "to": "idle", "exitTime": 1 },
+      { "from": "any", "to": "hurt", "when": [ { "param": "hurt" } ], "priority": 10, "force": true, "toSelf": true }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `params` | name → `type` `float` · `int` · `bool` · `trigger`, `default`; at most 16 |
+| state | `animation`, `speed` (1), `speedParam` (float / int param multiplying it), `mode` `loop` · `once` · `hold`, `interrupt` `"always"` (default) · `"never"` · a normalised time (leavable after that many passes) |
+| transition | `from` (state or `any`), `to`, `when` (all must hold), `exitTime` (normalised: 1 = end of one pass), `mix` (s, **stored only**: transitions cut until stage 2 mixing), `priority`, `force`, `toSelf` (any-state may re-enter its own state) |
+| condition | `param`, `op` `>` `>=` `<` `<=` `==` `!=`, `value`; no `op` = bool true / trigger set |
+
+### Skins and facing
+
+The attachment a slot draws = the default skin, then each **active skin** in order (a later one wins
+for the same slot and name), each with its **facing** entries over its neutral ones. The result is a
+per-instance table rebuilt only by these calls (never per frame, no allocation):
+
+```cpp
+Skeletons::SetSkin(sk, rig->FindSkin("red"));             // one outfit
+Skeletons::SetSkinSet(sk, rig->FindSkinSet("knight"));    // red + hat
+Skeletons::SetFacing(sk, rig->FindFacing("front"));       // or the controller's facingParam
+Skeletons::SlotAttachment(sk, slot);                      // what the slot draws now
+```
+
+Left is the side facing mirrored (`Transform2D::scale.x = -1` on the root); facings never flip.
+
+### Sockets
+
+A socket is a named point on a bone (`"sockets": [{ "name": "grip", "bone": "hand", "x": 3 }]`).
+`Skeletons::SocketWorld(sk, socket, root)` gives its world position, X-axis rotation and `mirrored`.
+To carry an item, give the item a `Sprite` + `SocketFollow { target, socket }`: `SocketFollowSystem`
+moves its transform after the skeleton's world pass (render-only, never a physics body) and, with
+`flipSprite`, flips it with a mirrored skeleton.
+
+### Events → gameplay (game hooks)
+
+The engine only fires events; what they do is a game rule in `game/src/animation/AnimHooks.hpp`:
+
+| Event (name from `game_config.json` `animHooks.events`) | Does |
+|---|---|
+| `hit` | opens the entity's `Hitbox` for the key's `float` seconds (or `animHooks.hitWindow`) |
+| `hit_off` | closes it early |
+| `footstep` | plays the key's `string` as a sound asset ID (`PlaySoundById`, `engine/audio/SoundById.hpp`) |
+| `spawn` | pushes the entity's `SpawnQueue` from socket `animHooks.spawnSocket` (position, X axis as direction; root if absent) |
+
+`BindAnimHooks(rig, cfg)` resolves the names once per rig into an `AnimHooks` component;
+`AnimHookSystem` compares integers only. `AddAnimationSystems(world, playSound)`
+(`game/src/systems/GameplaySystems.hpp`) registers controller → anim → world → hooks → socket follow
+in FrameAnimation. The demo has no skeletal character yet, so `GameplayScene` does not call it.
+
+---
+
 ## Anim Lab (test app)
 
 ```bash
 scons app=animlab && ./build/AnimLab          # desktop, mouse
-./build/AnimLab --selftest                    # synthetic touches, 45 checks → animlab-selftest.txt
+./build/AnimLab --selftest                    # synthetic touches, 93 checks → animlab-selftest.txt
 ANIMLAB_SCREEN=1 ./build/AnimLab              # open screen 2 (Effects Lab) directly
 bash scripts/build-android.sh debug animlab   # APK: com.zhenzhu.animlab, label "Anim Lab"
 ```
@@ -302,8 +413,7 @@ The Anim Lab tests **only** the animation framework (`engine/anim`, `engine/twee
 components); the UI / touch framework has its own app, the UI Lab ([ui.md](ui.md#ui-lab-test-app)).
 Both use the shared lab harness `apps/labkit/` (screen frame, Works / Broken verdicts, report,
 summary screen, `LabScript` self-test steps) and never include each other. Screens: 1 Rig Lab, 2
-Effects Lab ([effects.md](effects.md)), 3 summary. Logcat tag `ZhenzhuAnimLab`. New animation screens
-(controller, skins, sockets…) go here: add a `tests/*.cpp` with a `Make…Test()` factory, list it in
+Effects Lab ([effects.md](effects.md)), 3 Controller & Skins, 4 Horse Walk, 5 summary. Logcat tag `ZhenzhuAnimLab`. New animation screens go here: add a `tests/*.cpp` with a `Make…Test()` factory, list it in
 `MakeAnimLabTests()` and add its checks to `BuildAnimLabSelfTest` (`apps/animlab/src/AnimLabApp.cpp`).
 
 ## Rig Lab
@@ -329,6 +439,36 @@ the hand reaches it (< 0.5 units) without stretch, Bend flips the elbow side and
 a drag to (95, -105) (out of reach) is reached with the arm stretched, IK off restores the arm,
 Squash starts (> 0.1) with area 1.0000 and springs back to rest.
 
+## Controller & Skins
+
+Anim Lab screen 3: `rig.knight` (`apps/animlab/config/rig/knight.json`) driven only through its
+controller. Buttons: Walk (speed param), Attack and Hurt (triggers), Facing (side → front → back →
+left = side mirrored), Outfit (plain → `red` skin → `knight` skin set = red + hat), Bones. A sword
+`Sprite` follows the `grip` socket (`SocketFollow`). The self-test checks the state flow (idle ↔
+walk, attack holds and returns at exit time, walk cannot interrupt an attack, hurt `force` cuts it),
+the mix time recorded, footsteps and hit windows from events, each facing's head, the mirror (sword
+flipped and still on the grip, 0.000 units off), and the skins' body / hat.
+
+## Horse Walk
+
+Anim Lab screen 4: `rig.horse`, a side-view quadruped (13 bones, 12 slots; far legs tinted darker)
+generated by `apps/animlab/tools/make_horse_rig.py`. Its `walk` is the four-beat lateral walk: left
+hind, left front, right hind, right front a quarter cycle apart, each hoof down 70 % of the cycle, the
+lower leg folding back mid-swing; a `footstep` event per touchdown (`int` = leg, `string` =
+`sfx.hoof`). Buttons: Walk, Slower / Faster (speed param 0.5 / 1 / 1.5: the pace changes, the order
+does not), Bones. The ground marks scroll at the stride so walking in place reads as moving. The
+self-test checks: all four hooves down standing, ≥ 6 hoofbeats in ~2 s, never out of order (also
+faster), the sound string, two or more hooves down in ≥ 95 % of frames, no hoof below the ground.
+
+## Lab art
+
+Every lab texture (both apps) is drawn as code in the flat vector style by
+`apps/art/make_lab_art.py` (`flatvec.py`: SVG → Inkscape; run from the repo root). Rig parts are
+drawn at 4 px per rig unit and packed into one atlas per rig; an attachment names its `"part"` and the
+script fills in its `src`, `width` and `height`, and writes the regions to
+`apps/animlab/src/LabAtlas.hpp` (the Controller Lab's sword uses it). UI Lab textures keep their exact
+sizes and slice borders. Re-run it after changing a part or a rig's parts; never edit `src` by hand.
+
 ---
 
 ## Not done yet
@@ -338,7 +478,8 @@ Squash starts (> 0.1) with area 1.0000 and springs back to rest.
   IK softness; transform / path constraints; IK on bones with non-`normal` inheritance is approximate.
 - **Meshes / skinning / deform** — `region` is the only attachment type.
 - **Mixing**: one track, no crossfade, no additive layers.
-- **Animation controller** (state machine), runtime skin swapping helpers, `point` attachments.
+- **Mixing on transitions**: a controller transition's `mix` is stored (`AnimController::pendingMix`) but
+  transitions cut until stage 2.
 - **Pose pool** in `World`: poses are per-instance buffers in `Skeleton2D` (sized at spawn, never per
   frame) instead of the design's `SkeletonPosePool` — no destroy hooks needed, at the cost of one
   allocation per spawn. Revisit if pooled-character churn shows up in profiles.

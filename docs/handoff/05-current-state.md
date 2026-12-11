@@ -46,11 +46,16 @@ Guide: [../guide/ui.md](../guide/ui.md).
 and has no system members. The Box2D world is `World::physics`. Not yet checked
 by running `./build/MyGame` by eye.
 
-**Animation (`docs/design/animation.md`): stages 1, 4 and 6a done; test app Anim Lab (`apps/animlab`).** Skeleton core + Rig Lab (stage 1),
+**Animation (`docs/design/animation.md`): stages 1, 4, 5 and 6a done; test app Anim Lab (`apps/animlab`).** Skeleton core + Rig Lab (stage 1),
 IK constraints and the procedural stretch / squash layer (stage 4), shared tween core in `engine/tween/`
 and effect components (`HitFlash`, `Blink`, `AlphaFade`, `TweenTransform`, `CameraShake`) with the
-Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5 (controller,
-skins / facing, sockets) is written but uncommitted in worktree `agent-afc74f53321455e9e`.
+Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5 on branch
+`feat/anim-stage5` (not merged yet): controller state machine, skins / skin sets / facings, sockets +
+`SocketFollow`, game hooks `game/src/animation/AnimHooks.hpp` (hit window, footstep sound, spawn from a
+socket; `AddAnimationSystems`, not wired into `GameplayScene`: the demo has no skeletal character).
+Anim Lab screens 3 Controller & Skins and 4 Horse Walk; all lab textures redrawn as flat vector art by
+`apps/art/make_lab_art.py`. Renderer fix: a textured mesh followed by a sprite with the same texture
+drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now leaves it in QUADS.
 
 **Physics + combat (Box2D v3, `docs/design/physics-combat.md`, 2026-12-05): steps 1–6 done.**
 - Step 5, demo port: player, slimes, pellets (solid `bullet` bodies) and wall segments are Box2D bodies;
@@ -69,8 +74,8 @@ skins / facing, sockets) is written but uncommitted in worktree `agent-afc74f533
   the numbers in `"combat"` need a play session. No `attack` touch binding on Android yet.
 - Hit feedback (2026-12-11 merge): `CombatFeedback` flashes every hit target, blinks the player through
   its i-frames and shakes the camera (`game_config.json` `"feedback"`; [../guide/combat.md](../guide/combat.md#feedback)).
-- Left: tilemap bodies for solid tile layers (design §5), animation hooks for hitboxes (animation
-  stage 5), enemy projectiles, death effects / hit sparks / damage numbers. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
+- Left: tilemap bodies for solid tile layers (design §5), a skeletal character in the demo (the
+  animation hooks exist, stage 5), enemy projectiles, death effects / hit sparks / damage numbers. Guide: [../guide/ecs.md](../guide/ecs.md) § Systems and the World.
 
 ---
 
@@ -79,8 +84,11 @@ skins / facing, sockets) is written but uncommitted in worktree `agent-afc74f533
 **Linux**
 - `scons`, `scons app=uilab`, `scons app=animlab`, `scons app=tests` and the CMake targets build with
   0 warnings (2026-12-11).
-- `./build/AnimLab --selftest`: **45/45** (Rig Lab: pose, events, IK drag, bend, stretch, squash;
-  Effects Lab: easing, flash, fade, blink, pop, shake).
+- `./build/AnimLab --selftest`: **93/93** on `feat/anim-stage5` (Rig Lab: pose, events, IK drag, bend,
+  stretch, squash; Effects Lab: easing, flash, fade, blink, pop, shake; Controller & Skins: states,
+  hooks, facings, mirror, skins, socket; Horse Walk: hoofbeat order, support, ground). 45/45 on
+  `feat/ui-framework`.
+- `./build/EngineTests`: **128/128** on `feat/anim-stage5` (controller, hooks, lab rigs load).
 - `./build/UILab --selftest`: **88/88** (2026-12-11; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
   long press, two buttons at once, 5 fingers lifted out of order, joystick + fire, radial menu, scroll vs.
   click).
