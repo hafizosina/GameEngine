@@ -30,8 +30,27 @@ bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEven
 // inherit mode. Exposed for tests.
 Affine2 BoneWorld(const Affine2* parent, const BoneTransform& local, BoneInherit inherit);
 
-// pose.world ← every bone, parent-first (one linear pass).
-void UpdateWorld(const SkeletonData& data, SkeletonPose& pose);
+// The world pass, in this order:
+//   1. pose.applied ← pose.local, then the procedural layer (`overrides`, may be null)
+//   2. pose.world   ← every bone from pose.applied, parent-first (one linear pass)
+//   3. each IK constraint in SkeletonData::ik order (runtime `targets` override point / mix /
+//      bend; may be null): rewrites the constrained bones in pose.applied, then recomputes the
+//      world of every bone from the constraint's first bone on.
+// pose.local is never modified, so calling it repeatedly gives the same result. No allocation.
+void UpdateWorld(const SkeletonData& data, SkeletonPose& pose,
+                 const BoneOverrides* overrides = nullptr, const SkeletonTargets* targets = nullptr);
+
+// Step 1 alone: pose.applied ← pose.local × overrides.
+void ApplyOverrides(SkeletonPose& pose, const BoneOverrides* overrides);
+
+// Step 3 for one constraint (world matrices must be current). `target` is in skeleton space,
+// `mix` 0..1, `bendPositive` for two-bone. Returns false if nothing was applied (mix 0,
+// degenerate bones). Exposed for tests and tools.
+bool ApplyIk(const SkeletonData& data, const IkConstraintData& ik, Vec2 target, float mix,
+             bool bendPositive, SkeletonPose& pose);
+
+// The local 2×3 matrix of a bone transform (rotation, scale, shear, position).
+Affine2 LocalMatrix(const BoneTransform& t);
 
 // Sample value helpers (tests): eased value of a 1-channel key list at `time`.
 float SampleKeys(const float* times, const float* values, int stride, const AnimCurve* curves,

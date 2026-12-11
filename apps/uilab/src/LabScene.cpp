@@ -13,6 +13,9 @@
 #include "ui/widgets/UIScrollView.hpp"
 #include "utils/Logger.hpp"
 #include <cstdlib>
+#include <cmath>
+#include <cstdio>
+#include <memory>
 #include <fstream>
 
 namespace Zhenzhu {
@@ -572,7 +575,7 @@ void LabScene::BuildSelfTest() {
 
     // 17. Rig Lab: skeleton from JSON, deterministic pose, events, step / pause / bones
     go(16);
-    at([this] { Expect("skeleton loads from JSON", "skeleton", "6 bones, 6 slots, 1 animations"); });
+    at([this] { Expect("skeleton loads from JSON", "skeleton", "6 bones, 6 slots, 1 animations, 1 ik"); });
     at([this] { Expect("hand bone world position at t=0.5 s", "hand @ 0.5 s", "59.9, -139.6"); });
     at([this] { Expect("both figures draw every part", "meshes drawn", "12"); });
     wait(100);   // > one 1.2 s loop at 60 fps, or several frames' worth at any rate
@@ -587,6 +590,66 @@ void LabScene::BuildSelfTest() {
     down(0, "rig_bones"); wait(2); up(0, "rig_bones"); wait(3);
     at([this] { Expect("Bones toggles the overlay", "bones overlay", "off"); });
     shot("rig_nobones");
+    // Stage 4 (animation still paused): IK target dragged with the pointer, bend flip, stretch,
+    // procedural squash. Pointer positions come from the main figure's skeleton space through
+    // the view's mapping, so the checks hold at any window size.
+    auto rigPoint = [this](Vec2 skel) {
+        Vec2 o{};
+        std::sscanf(StatOf("figure origin (ui)").c_str(), "%f, %f", &o.x, &o.y);
+        const float k = (float)std::atof(StatOf("ui per unit").c_str());
+        return Vec2{ o.x + skel.x * k, o.y + skel.y * k };
+    };
+    auto rigDrag = [&, rigPoint](Vec2 from, Vec2 to) {
+        at([this, rigPoint, from] { Touch(0, kDown, rigPoint(from)); }); wait(2);
+        at([this, rigPoint, from, to] { Touch(0, kMove, rigPoint({ (from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f })); }); wait(2);
+        at([this, rigPoint, to] { Touch(0, kMove, rigPoint(to)); }); wait(2);
+        at([this, rigPoint, to] { Touch(0, kUp, rigPoint(to)); }); wait(3);
+    };
+    auto handOnTarget = [this](const std::string& what) {
+        const std::string e = StatOf("hand error (units)");
+        ExpectTrue(what, std::atof(e.c_str()) < 0.5, "hand error " + e + " units, want < 0.5");
+    };
+    auto elbowBefore = std::make_shared<std::string>();
+    const Vec2 kNear = { 30.f, -105.f }, kFar = { 95.f, -105.f };
+    at([this] { Expect("IK starts off", "ik", "off"); });
+    down(0, "rig_ik"); wait(2); up(0, "rig_ik"); wait(3);
+    at([this] { Expect("IK button turns IK on", "ik", "on"); });
+    rigDrag({ 0.f, -60.f }, kNear);
+    at([this, kNear] {
+        Vec2 t{};
+        std::sscanf(StatOf("ik target (skeleton)").c_str(), "%f, %f", &t.x, &t.y);
+        ExpectTrue("dragged target lands under the pointer (skeleton space)",
+                   std::fabs(t.x - kNear.x) < 0.5f && std::fabs(t.y - kNear.y) < 0.5f,
+                   "target " + StatOf("ik target (skeleton)") + ", want 30.0, -105.0");
+    });
+    at([handOnTarget] { handOnTarget("hand reaches a reachable target"); });
+    at([this] { Expect("no stretch while reachable", "arm stretch", "1.000"); });
+    at([this, elbowBefore] { *elbowBefore = StatOf("elbow side"); });
+    shot("rig_ik");
+    down(0, "rig_bend"); wait(2); up(0, "rig_bend"); wait(3);
+    at([this, elbowBefore] {
+        const std::string now = StatOf("elbow side");
+        ExpectTrue("Bend flips the elbow to the other side", now != *elbowBefore && now != "straight"
+                   && *elbowBefore != "straight", "elbow " + *elbowBefore + " -> " + now);
+    });
+    at([handOnTarget] { handOnTarget("hand stays on the target after the flip"); });
+    shot("rig_ik_bend");
+    rigDrag(kNear, kFar);
+    at([handOnTarget] { handOnTarget("out-of-reach target is reached with stretch"); });
+    at([this] { const std::string s = StatOf("arm stretch");
+                ExpectTrue("arm stretches to reach it", std::atof(s.c_str()) > 1.05, "arm stretch " + s); });
+    shot("rig_ik_stretch");
+    down(0, "rig_ik"); wait(2); up(0, "rig_ik"); wait(3);
+    at([this] { Expect("IK button turns IK off", "ik", "off"); });
+    at([this] { Expect("without IK the arm is not stretched", "arm stretch", "1.000"); });
+    down(0, "rig_squash"); wait(2); up(0, "rig_squash"); wait(2);
+    at([this] { const std::string s = StatOf("squash");
+                ExpectTrue("Squash starts a procedural squash", std::atof(s.c_str()) > 0.1, "squash " + s); });
+    at([this] { Expect("squash keeps the area (sx * sy = 1)", "squash area", "1.0000"); });
+    shot("rig_squash");
+    wait(150);
+    at([this] { const std::string s = StatOf("squash");
+                ExpectTrue("squash springs back to rest", std::fabs(std::atof(s.c_str())) < 0.01, "squash " + s); });
 
     // 18. Effects Lab: tween core + effect components through RenderSystem2D. Effects run on real
     //     frame time, so the waits below are generous (a 0.2 s flash is ~12 frames at 60 fps).

@@ -149,9 +149,42 @@ struct AnimationData {
     std::vector<EventKey>               events;           // sorted by time
 };
 
+// ── IK constraints ────────────────────────────────────────────────────────────────────────────
+// Applied in the world pass, after the plain parent-first pass, in `SkeletonData::ik` order; each
+// rewrites its bones' rotation (and scale, for stretch) and the bones from `bones[0]` on are
+// recomputed, so children of the constrained bones follow the corrected transforms.
+//
+//   one bone  (bones = [A])     — aim: A's X axis points at the target; stretch / compress scale A
+//                                 along X so its tip (length) lands on the target.
+//   two bones (bones = [A, B])  — B must be a direct child of A. B's tip (B's length along its X)
+//                                 lands on the target; the elbow bends to the bendPositive side
+//                                 (positive = B rotated clockwise on screen from the straight
+//                                 chain, in A's parent space — a mirrored parent mirrors it).
+//                                 Out of reach: the chain points straight at the target, and with
+//                                 `stretch` A scales along X (the whole straight chain lengthens)
+//                                 until the tip reaches it, capped by maxStretch. `compress` is
+//                                 one-bone only.
+// The target is a bone (its world origin) or, at runtime, a point from SkeletonTargets. `mix`
+// blends rotation and scale from the animated pose (0) to the solved one (1).
+struct IkConstraintData {
+    std::string name;
+    int16_t     bones[2]     = { -1, -1 };   // [A] or [A, B]; bones[1] = -1 for one-bone
+    int16_t     target       = -1;           // bone index, -1 = runtime target only
+    float       mix          = 1.f;          // 0..1
+    float       maxStretch   = 0.f;          // scale cap for stretch (e.g. 1.5); 0 = no cap
+    bool        bendPositive = true;
+    bool        stretch      = false;
+    bool        compress     = false;        // one-bone only
+    bool        uniform      = false;        // stretch / compress scale Y too (keeps proportions)
+    int         order        = 0;            // load-time sort key (default: file position)
+
+    bool IsTwoBone() const { return bones[1] >= 0; }
+};
+
 struct SkeletonData {
     std::string                   name;             // asset ID it was loaded from
     std::vector<BoneData>         bones;            // parent-first
+    std::vector<IkConstraintData> ik;               // application order
     std::vector<SlotData>         slots;            // setup draw order
     std::vector<std::string>      attachmentNames;  // interned; slots and keys refer by index
     std::vector<RegionAttachment> attachments;
@@ -165,6 +198,7 @@ struct SkeletonData {
     int FindAnimation(std::string_view n) const { return Find(animations, n); }
     int FindSkin(std::string_view n)      const { return Find(skins, n); }
     int FindEvent(std::string_view n)     const { return Find(events, n); }
+    int FindIk(std::string_view n)        const { return Find(ik, n); }
     int FindAttachmentName(std::string_view n) const {
         for (size_t i = 0; i < attachmentNames.size(); ++i)
             if (attachmentNames[i] == n) return (int)i;

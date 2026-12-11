@@ -34,13 +34,20 @@ public:
     }
 };
 
-// World matrices for every skeleton: one parent-first pass per skeleton, in skeleton space (the
-// entity's Transform2D is applied at render time, interpolated).
+// World matrices for every skeleton, in skeleton space (the entity's Transform2D is applied at
+// render time, interpolated): local pose × BoneOverrides (procedural layer, if present) → one
+// parent-first pass → IK constraints (SkeletonTargets override their targets, if present).
+// Order inside a frame: sample (SkeletonAnimSystem) → procedural → world + IK → render.
+// Game code that drives BoneOverrides / SkeletonTargets writes them before this system runs
+// (FrameInput, or earlier in FrameAnimation).
 class SkeletonWorldSystem {
 public:
     void Update(Registry& reg, float /*dt*/) {
-        for (auto [e, sk] : reg.View<Skeleton2D>().each())
-            if (sk.data) Skeletons::UpdateWorld(*sk.data, sk.pose);
+        for (auto [e, sk] : reg.View<Skeleton2D>().each()) {
+            if (!sk.data) continue;
+            Skeletons::UpdateWorld(*sk.data, sk.pose, reg.Raw().try_get<BoneOverrides>(e),
+                                   reg.Raw().try_get<SkeletonTargets>(e));
+        }
     }
 };
 
