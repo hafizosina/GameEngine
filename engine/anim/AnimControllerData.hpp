@@ -49,7 +49,8 @@ enum class AnimInterrupt : uint8_t {
 
 struct AnimStateData {
     std::string   name;
-    int16_t       animation     = -1;      // index into SkeletonData::animations
+    int16_t       animation     = -1;      // index into SkeletonData::animations; -1 (upper layers
+                                           // only) = the layer shows nothing
     float         speed         = 1.f;     // playback speed (≥ 0)
     int16_t       speedParam    = -1;      // float / int param multiplying `speed` (e.g. move speed)
     AnimPlayMode  mode          = AnimPlayMode::Loop;
@@ -63,18 +64,17 @@ struct AnimTransitionData {
     uint16_t firstCondition = 0;      // range in AnimControllerData::conditions (all must hold)
     uint16_t conditionCount = 0;
     float    exitTime       = -1.f;   // normalised state time it waits for (1 = end of one pass); < 0 = none
-    float    mix            = 0.f;    // crossfade seconds — stored for stage 2 (mixing); transitions cut today
+    float    mix            = 0.f;    // crossfade seconds (default: the layer's "defaultMix"); 0 = cut
+    bool     sync           = false;  // start the new animation at the old one's normalised time
     int      priority       = 0;      // higher is checked first
     bool     force          = false;  // ignores the current state's `interrupt` rule
     bool     toSelf         = false;  // any-state only: may re-enter the state it is already in
     uint32_t triggerMask    = 0;      // bit per trigger param tested: reset when this fires
 };
 
-struct AnimControllerData {
-    static constexpr int kMaxParams = 16;
-
+// One state machine. Layer i plays on track i, over the layers below it.
+struct AnimLayerData {
     std::string                     name;
-    std::vector<AnimParamData>      params;        // ≤ kMaxParams
     std::vector<AnimStateData>      states;
     std::vector<AnimTransitionData> transitions;   // file order
     std::vector<AnimCondition>      conditions;    // flat; transitions own ranges
@@ -83,18 +83,39 @@ struct AnimControllerData {
     // any-state before the state's own, then file order. Built at load: no sorting per frame.
     std::vector<uint16_t>           candidateStart;
     std::vector<uint16_t>           candidates;
-    int16_t                         start       = 0;    // entry state
-    int16_t                         facingParam = -1;   // int param that selects the skin facing
+    int16_t                         start    = 0;       // entry state
+    // Upper layers (layer 0 always covers every bone at full weight):
+    int16_t                         mask     = -1;      // index into SkeletonData::masks, -1 = all bones
+    float                           weight   = 1.f;
+    bool                            additive = false;
 
-    int FindParam(std::string_view n) const { return Find(params, n); }
     int FindState(std::string_view n) const { return Find(states, n); }
 
-private:
+protected:
     template<typename V>
     static int Find(const V& v, std::string_view n) {
         for (size_t i = 0; i < v.size(); ++i)
             if (v[i].name == n) return (int)i;
         return -1;
+    }
+};
+
+// A controller: its own states are layer 0 (the whole body), `layers` are the ones above it. All
+// layers share the parameters.
+struct AnimControllerData : AnimLayerData {
+    static constexpr int kMaxParams = 16;
+    static constexpr int kMaxLayers = 4;           // layer 0 included; = tracks per skeleton
+
+    std::vector<AnimParamData>      params;        // ≤ kMaxParams
+    std::vector<AnimLayerData>      layers;        // layers 1.. (≤ kMaxLayers - 1)
+    int16_t                         facingParam = -1;   // int param that selects the skin facing
+
+    int LayerCount() const { return 1 + (int)layers.size(); }
+    const AnimLayerData& Layer(int i) const { return i <= 0 ? *this : layers[(size_t)i - 1]; }
+    int FindParam(std::string_view n) const { return Find(params, n); }
+    int FindLayer(std::string_view n) const {      // upper layers by name; -1 = none
+        const int i = Find(layers, n);
+        return i < 0 ? -1 : i + 1;
     }
 };
 

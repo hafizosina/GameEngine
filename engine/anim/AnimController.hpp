@@ -8,8 +8,8 @@ namespace Zhenzhu {
 // string lookups. The system is AnimControllerSystem (SkeletonSystems.hpp).
 namespace AnimControllers {
 
-// Binds `data`, resets every parameter to its default and enters the start state on track 0
-// (Skeletons::Play). data == nullptr clears the component (the track is left alone).
+// Binds `data`, resets every parameter to its default, sets each layer's track up (weight, mask,
+// additive) and enters the start states. data == nullptr clears the component (the tracks are left alone).
 void Init(AnimController& ctrl, const AnimControllerData* data, AnimTracks& tracks);
 
 // Parameters by index (AnimControllerData::FindParam, resolved once). Out-of-range indices are
@@ -22,20 +22,24 @@ void  ResetTrigger(AnimController& ctrl, int param);
 float Get(const AnimController& ctrl, int param);
 
 // How far the current state has played, in passes of its animation (1 = one full pass, a
-// looping state keeps counting: 2.5 = halfway through the third pass). Read from track 0.
-float NormalizedTime(const AnimController& ctrl, const AnimTracks& tracks, const SkeletonData& skeleton);
+// looping state keeps counting: 2.5 = halfway through the third pass). Read from the layer's track.
+float NormalizedTime(const AnimController& ctrl, const AnimTracks& tracks, const SkeletonData& skeleton,
+                     int layer = 0);
 
-// Enters `state` now: track 0 restarts with its animation, mode and speed. Counts as a change.
-void EnterState(AnimController& ctrl, int state, AnimTracks& tracks);
+// Enters `state` of `layer` now: its track starts the state's animation (`startTime` s into it),
+// crossfading over `mix` s. Counts as a change.
+void EnterState(AnimController& ctrl, int state, AnimTracks& tracks, int layer = 0, float mix = 0.f,
+                float startTime = 0.f);
 
 // One evaluation (AnimControllerSystem calls it once per frame, before sampling):
-//   1. take at most one transition — candidates in data order (priority, any-state first, file
+//   1. per layer, take at most one transition — candidates in data order (priority, any-state first, file
 //      order); the first whose exit time has passed and whose conditions all hold wins, unless
 //      the current state may not be interrupted then (AnimInterrupt) and the transition has no
-//      exit time and no `force`; its triggers are reset.
-//   2. track 0's speed ← state speed × speed param.
+//      exit time and no `force`. It crossfades over its mix time. Triggers are reset after
+//      every layer has been evaluated, so one trigger can move several layers.
+//   2. each track's speed ← state speed × speed param.
 //   3. facing param → Skeletons::SetFacing (rebuilds the skin table only when it changed).
-// Returns the transition index taken, -1 if none.
+// Returns the transition index layer 0 took, -1 if none.
 int Update(AnimController& ctrl, AnimTracks& tracks, Skeleton2D& skeleton);
 
 } // namespace AnimControllers

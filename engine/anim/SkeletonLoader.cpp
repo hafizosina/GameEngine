@@ -829,6 +829,71 @@ bool LoadCondition(Ctx& c, const Json& j, const std::string& where, const AnimCo
     return true;
 }
 
+// "masks": { "upper": { "bones": ["torso", {"name": "head", "weight": 0.5}], "children": true } }.
+// Every bone not listed weighs 0. With "children" (default true) a listed bone's descendants take
+// its weight unless they are listed themselves.
+void LoadMasks(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* obj = ObjectField(c, root, "masks", "masks");
+    if (!obj) return;
+    for (auto it = obj->begin(); it != obj->end(); ++it) {
+        const std::string where = "mask '" + it.key() + "'";
+        if (!it->is_object()) { c.Error(where + " must be an object {\"bones\": [...]}"); continue; }
+        const Json* list = ArrayField(c, *it, "bones", where);
+        if (!list || list->empty()) { c.Error(where + ": no 'bones'"); continue; }
+        const bool children = Bool(c, *it, "children", true, where);
+        BoneMaskData m;
+        m.name = it.key();
+        m.weights.assign(d.bones.size(), 0.f);
+        std::vector<bool> listed(d.bones.size(), false);
+        for (const Json& e : *list) {
+            std::string bone;
+            float weight = 1.f;
+            if (e.is_string()) bone = e.get<std::string>();
+            else if (e.is_object()) {
+                bone   = Str(c, e, "name", where);
+                weight = Num(c, e, "weight", 1.f, where);
+            }
+            const int b = d.FindBone(bone);
+            if (b < 0) { c.Error(where + ": unknown bone '" + bone + "'"); continue; }
+            if (weight < 0.f || weight > 1.f) {
+                c.Warn(where + ": weight of '" + bone + "' clamped to 0..1");
+                weight = std::clamp(weight, 0.f, 1.f);
+            }
+            m.weights[(size_t)b] = weight;
+            listed[(size_t)b]    = true;
+        }
+        if (children)   // bones are parent-first: one pass reaches every descendant
+            for (size_t b = 0; b < d.bones.size(); ++b)
+                if (!listed[b] && d.bones[b].parent >= 0) m.weights[b] = m.weights[(size_t)d.bones[b].parent];
+        d.masks.push_back(std::move(m));
+    }
+}
+
+void LoadLayer(Ctx& c, const Json& j, const std::string& where, const SkeletonData& d,
+               const AnimControllerData& ctrl, bool base, float defaultMix, AnimLayerData& layer);
+
+int ParamOf(Ctx& c, const AnimControllerData& ctrl, const std::string& field, const Json& o,
+            const std::string& w, std::initializer_list<AnimParamType> allowed) {
+    const std::string n = Str(c, o, field.c_str(), w);
+    if (n.empty()) return -1;
+    const int p = ctrl.FindParam(n);
+    if (p < 0) { c.Error(w + ": unknown param '" + n + "' in '" + field + "'"); return -1; }
+    bool ok = false;
+    for (AnimParamType t : allowed) ok = ok || ctrl.params[(size_t)p].type == t;
+    if (!ok) {
+        c.Error(w + ": '" + field + "' param '" + n + "' has the wrong type ("
+                + TypeName(ctrl.params[(size_t)p].type) + ")");
+        return -1;
+    }
+    return p;
+}
+
+float DefaultMix(Ctx& c, const Json& j, const std::string& where, float def) {
+    const float m = Num(c, j, "defaultMix", def, where);
+    if (m < 0.f) { c.Error(where + ": 'defaultMix' must be >= 0"); return 0.f; }
+    return m;
+}
+
 void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData& d) {
     const std::string where = "controller '" + name + "'";
     if (!j.is_object()) { c.Error(where + " must be an object"); return; }
@@ -873,21 +938,50 @@ void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData
         }
     }
 
-    auto paramOf = [&](const std::string& field, const Json& o, const std::string& w,
-                       std::initializer_list<AnimParamType> allowed) -> int {
-        const std::string n = Str(c, o, field.c_str(), w);
-        if (n.empty()) return -1;
-        const int p = ctrl.FindParam(n);
-        if (p < 0) { c.Error(w + ": unknown param '" + n + "' in '" + field + "'"); return -1; }
-        bool ok = false;
-        for (AnimParamType t : allowed) ok = ok || ctrl.params[(size_t)p].type == t;
-        if (!ok) {
-            c.Error(w + ": '" + field + "' param '" + n + "' has the wrong type ("
-                    + TypeName(ctrl.params[(size_t)p].type) + ")");
-            return -1;
+    const float defaultMix = DefaultMix(c, j, where, 0.f);
+    LoadLayer(c, j, where, d, ctrl, true, defaultMix, ctrl);
+    if (c.out.errors.size() != errorsBefore) return;
+    ctrl.facingParam = (int16_t)ParamOf(c, ctrl, "facingParam", j, where, { AnimParamType::Int });
+    if (ctrl.facingParam >= 0 && d.facings.empty())
+        c.Warn(where + ": 'facingParam' set but the skeleton declares no \"facings\"");
+
+    // The layers above: {"name", "mask", "weight", "additive", "defaultMix", "start", "states", "transitions"}
+    if (const Json* layers = ArrayField(c, j, "layers", where)) {
+        if (layers->size() > (size_t)AnimControllerData::kMaxLayers - 1) {
+            c.Error(where + ": " + std::to_string(layers->size()) + " layers above the base, at most "
+                    + std::to_string(AnimControllerData::kMaxLayers - 1));
+            return;
         }
-        return p;
-    };
+        for (size_t i = 0; i < layers->size(); ++i) {
+            const Json& lj = (*layers)[i];
+            AnimLayerData layer;
+            if (!lj.is_object()) { c.Error(where + " layers[" + std::to_string(i) + "] must be an object"); continue; }
+            layer.name = Str(c, lj, "name", where + " layers[" + std::to_string(i) + "]");
+            if (layer.name.empty()) { c.Error(where + " layers[" + std::to_string(i) + "]: missing 'name'"); continue; }
+            const std::string lw = where + " layer '" + layer.name + "'";
+            if (ctrl.FindLayer(layer.name) >= 0) { c.Error(lw + ": duplicate name"); continue; }
+            if (const std::string mask = Str(c, lj, "mask", lw); !mask.empty()) {
+                layer.mask = (int16_t)d.FindMask(mask);
+                if (layer.mask < 0) c.Error(lw + ": unknown mask '" + mask + "'");
+            }
+            layer.weight = Num(c, lj, "weight", 1.f, lw);
+            if (layer.weight < 0.f || layer.weight > 1.f) {
+                c.Warn(lw + ": 'weight' clamped to 0..1");
+                layer.weight = std::clamp(layer.weight, 0.f, 1.f);
+            }
+            layer.additive = Bool(c, lj, "additive", false, lw);
+            LoadLayer(c, lj, lw, d, ctrl, false, DefaultMix(c, lj, lw, defaultMix), layer);
+            ctrl.layers.push_back(std::move(layer));
+        }
+    }
+    if (c.out.errors.size() != errorsBefore) return;
+    d.controllers.push_back(std::move(ctrl));
+}
+
+// The states and transitions of one layer.
+void LoadLayer(Ctx& c, const Json& j, const std::string& where, const SkeletonData& d,
+               const AnimControllerData& ctrl, bool base, float defaultMix, AnimLayerData& layer) {
+    const size_t errorsBefore = c.out.errors.size();
 
     // states
     const Json* states = ObjectField(c, j, "states", where);
@@ -899,10 +993,10 @@ void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData
         st.name = it.key();
         const std::string anim = Str(c, *it, "animation", sw);
         st.animation = (int16_t)d.FindAnimation(anim);
-        if (st.animation < 0) { c.Error(sw + ": unknown animation '" + anim + "'"); continue; }
+        if (st.animation < 0 && (base || !anim.empty())) { c.Error(sw + ": unknown animation '" + anim + "'"); continue; }
         st.speed = Num(c, *it, "speed", 1.f, sw);
         if (st.speed < 0.f) c.Error(sw + ": 'speed' must be >= 0");
-        st.speedParam = (int16_t)paramOf("speedParam", *it, sw, { AnimParamType::Float, AnimParamType::Int });
+        st.speedParam = (int16_t)ParamOf(c, ctrl, "speedParam", *it, sw, { AnimParamType::Float, AnimParamType::Int });
         const std::string mode = Str(c, *it, "mode", sw);
         if (!ParseMode(mode, st.mode)) c.Error(sw + ": unknown mode '" + mode + "' (loop, once, hold)");
         if (auto in = it->find("interrupt"); in != it->end() && !in->is_null()) {
@@ -918,17 +1012,14 @@ void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData
                 c.Error(sw + ": 'interrupt' must be \"always\", \"never\" or a normalised time");
             }
         }
-        ctrl.states.push_back(std::move(st));
+        layer.states.push_back(std::move(st));
     }
     if (c.out.errors.size() != errorsBefore) return;
 
     const std::string start = Str(c, j, "start", where);
     if (start.empty()) { c.Error(where + ": missing 'start' state"); return; }
-    ctrl.start = (int16_t)ctrl.FindState(start);
-    if (ctrl.start < 0) { c.Error(where + ": unknown start state '" + start + "'"); return; }
-    ctrl.facingParam = (int16_t)paramOf("facingParam", j, where, { AnimParamType::Int });
-    if (ctrl.facingParam >= 0 && d.facings.empty())
-        c.Warn(where + ": 'facingParam' set but the skeleton declares no \"facings\"");
+    layer.start = (int16_t)layer.FindState(start);
+    if (layer.start < 0) { c.Error(where + ": unknown start state '" + start + "'"); return; }
 
     // transitions
     if (const Json* trs = ArrayField(c, j, "transitions", where)) {
@@ -942,20 +1033,21 @@ void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData
             if (from == "any") {
                 tr.from = -1;
             } else {
-                tr.from = (int16_t)ctrl.FindState(from);
+                tr.from = (int16_t)layer.FindState(from);
                 if (tr.from < 0) { c.Error(tw + ": unknown state '" + from + "' in 'from'"); continue; }
             }
-            tr.to = (int16_t)ctrl.FindState(to);
+            tr.to = (int16_t)layer.FindState(to);
             if (tr.to < 0) { c.Error(tw + ": unknown state '" + to + "' in 'to'"); continue; }
             tr.exitTime = Num(c, t, "exitTime", -1.f, tw);
             if (t.contains("exitTime") && tr.exitTime < 0.f) { c.Error(tw + ": 'exitTime' must be >= 0"); continue; }
-            tr.mix      = Num(c, t, "mix", 0.f, tw);
+            tr.mix      = Num(c, t, "mix", defaultMix, tw);
             if (tr.mix < 0.f) { c.Error(tw + ": 'mix' must be >= 0"); continue; }
+            tr.sync     = Bool(c, t, "sync", false, tw);
             tr.priority = (int)Num(c, t, "priority", 0.f, tw);
             tr.force    = Bool(c, t, "force", false, tw);
             tr.toSelf   = Bool(c, t, "toSelf", false, tw);
             if (tr.toSelf && tr.from >= 0) c.Warn(tw + ": 'toSelf' only matters for \"any\" transitions");
-            tr.firstCondition = (uint16_t)ctrl.conditions.size();
+            tr.firstCondition = (uint16_t)layer.conditions.size();
             bool ok = true;
             if (const Json* when = ArrayField(c, t, "when", tw)) {
                 for (size_t k = 0; k < when->size() && ok; ++k) {
@@ -963,38 +1055,37 @@ void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData
                     ok = LoadCondition(c, (*when)[k], tw + " when[" + std::to_string(k) + "]", ctrl, cond);
                     if (!ok) break;
                     if (ctrl.params[cond.param].type == AnimParamType::Trigger) tr.triggerMask |= 1u << cond.param;
-                    ctrl.conditions.push_back(cond);
+                    layer.conditions.push_back(cond);
                 }
             }
-            if (!ok) { ctrl.conditions.resize(tr.firstCondition); continue; }
-            tr.conditionCount = (uint16_t)(ctrl.conditions.size() - tr.firstCondition);
+            if (!ok) { layer.conditions.resize(tr.firstCondition); continue; }
+            tr.conditionCount = (uint16_t)(layer.conditions.size() - tr.firstCondition);
             if (tr.conditionCount == 0 && tr.exitTime < 0.f)
                 c.Warn(tw + ": no conditions and no 'exitTime' - it fires on the first frame");
-            ctrl.transitions.push_back(tr);
+            layer.transitions.push_back(tr);
         }
     }
     if (c.out.errors.size() != errorsBefore) return;
 
     // Candidate lists per state, in evaluation order: priority (high first), any-state before
     // the state's own, file order.
-    std::vector<uint16_t> order(ctrl.transitions.size());
+    std::vector<uint16_t> order(layer.transitions.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = (uint16_t)i;
     std::stable_sort(order.begin(), order.end(), [&](uint16_t a, uint16_t b) {
-        const AnimTransitionData& x = ctrl.transitions[a];
-        const AnimTransitionData& y = ctrl.transitions[b];
+        const AnimTransitionData& x = layer.transitions[a];
+        const AnimTransitionData& y = layer.transitions[b];
         if (x.priority != y.priority) return x.priority > y.priority;
         return (x.from < 0) > (y.from < 0);
     });
-    ctrl.candidateStart.assign(ctrl.states.size() + 1, 0);
-    for (size_t st = 0; st < ctrl.states.size(); ++st) {
-        ctrl.candidateStart[st] = (uint16_t)ctrl.candidates.size();
+    layer.candidateStart.assign(layer.states.size() + 1, 0);
+    for (size_t st = 0; st < layer.states.size(); ++st) {
+        layer.candidateStart[st] = (uint16_t)layer.candidates.size();
         for (uint16_t ti : order) {
-            const int f = ctrl.transitions[ti].from;
-            if (f < 0 || f == (int)st) ctrl.candidates.push_back(ti);
+            const int f = layer.transitions[ti].from;
+            if (f < 0 || f == (int)st) layer.candidates.push_back(ti);
         }
     }
-    ctrl.candidateStart[ctrl.states.size()] = (uint16_t)ctrl.candidates.size();
-    d.controllers.push_back(std::move(ctrl));
+    layer.candidateStart[layer.states.size()] = (uint16_t)layer.candidates.size();
 }
 
 void LoadControllers(Ctx& c, const Json& root, SkeletonData& d) {
@@ -1033,6 +1124,7 @@ SkeletonLoadResult LoadSkeletonJson(const nlohmann::json& root, const std::strin
     LoadSockets(c, root, *data);
     LoadEvents(c, root, *data);
     LoadAnimations(c, root, *data);
+    LoadMasks(c, root, *data);
     LoadControllers(c, root, *data);
     BuildAttachmentKeys(*data);
 

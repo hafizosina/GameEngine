@@ -17,22 +17,23 @@ namespace Zhenzhu {
 // then SkeletonRenderSystem::Submit in the scene's Render, like RenderSystem2D.
 // Both run once per frame with the frame dt; no allocation.
 
-// Evaluates every AnimController (one transition at most per frame) and sets track 0's animation
-// and speed before SkeletonAnimSystem samples it. A state change restarts the track at time 0, so
+// Evaluates every AnimController (one transition at most per layer and frame) and sets the tracks'
+// animations and speeds before SkeletonAnimSystem samples them. A state change restarts the track
+// (at time 0, or at the old phase with `sync`) and crossfades over the transition's mix time, so
 // the new animation's events fire from its start in the same frame's advance, and the old one's
 // already fired events are never repeated: events stay exactly-once across state changes.
 class AnimControllerSystem {
 public:
     void Update(Registry& reg, float /*dt*/) {
         for (auto [e, ctrl, sk, tracks] : reg.View<AnimController, Skeleton2D, AnimTracks>().each()) {
-            ctrl.changed = false;
+            for (int i = 0; i < AnimController::kMaxLayers; ++i) ctrl.Layer(i).changed = false;
             AnimControllers::Update(ctrl, tracks, sk);
         }
     }
 };
 
-// Clears AnimEvents, advances each track (events exactly once), then writes the local pose:
-// setup pose + the track's animation sampled at its time. Skeletons without AnimTracks keep
+// Clears AnimEvents, advances each track (events exactly once), then writes the local pose: the
+// setup pose, then every track over it, crossfaded and weighted (Skeletons::UpdateTracks). Skeletons without AnimTracks keep
 // whatever pose they have (set by hand, or the setup pose from Skeletons::Init).
 class SkeletonAnimSystem {
 public:
@@ -43,13 +44,7 @@ public:
         for (auto [e, sk, tracks] : view.each()) {
             if (!sk.data) continue;
             AnimEvents* events = reg.Raw().try_get<AnimEvents>(e);
-            Skeletons::SetToSetupPose(*sk.data, sk.pose);
-            for (AnimTrack& t : tracks.track) {
-                if (!Skeletons::AdvanceTrack(t, *sk.data, dt, events)) continue;
-                if (t.animation >= 0)
-                    Skeletons::ApplyAnimation(*sk.data, sk.data->animations[(size_t)t.animation],
-                                              t.time, sk.pose);
-            }
+            Skeletons::UpdateTracks(*sk.data, sk.pose, tracks, dt, events);
         }
     }
 };

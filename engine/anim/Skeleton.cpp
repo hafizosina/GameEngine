@@ -28,8 +28,8 @@ inline unsigned char ToByte(float v) {
 }
 
 // Fires event keys with time in [from, to) — or [from, to] when `inclusiveEnd`.
-void FireRange(const AnimationData& anim, int animIndex, float from, float to, bool inclusiveEnd,
-               AnimEvents* out) {
+void FireRange(const AnimationData& anim, int animIndex, int trackIndex, float from, float to,
+               bool inclusiveEnd, AnimEvents* out) {
     if (!out) return;
     for (const EventKey& k : anim.events) {
         if (k.time < from) continue;
@@ -37,6 +37,7 @@ void FireRange(const AnimationData& anim, int animIndex, float from, float to, b
         AnimEvent e;
         e.event       = k.event;
         e.animation   = (int16_t)animIndex;
+        e.track       = (uint8_t)trackIndex;
         e.time        = k.time;
         e.intValue    = k.intValue;
         e.floatValue  = k.floatValue;
@@ -53,6 +54,7 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     if (!data) {
         p.local.clear(); p.applied.clear(); p.world.clear(); p.slots.clear(); p.drawOrder.clear();
         p.attachments.clear();
+        p.mix = {};
         return;
     }
     p.local.resize(data->bones.size());
@@ -61,6 +63,19 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     p.slots.resize(data->slots.size());
     p.drawOrder.resize(data->slots.size());
     p.attachments.resize(data->keyNames.size());
+    auto size = [data](PoseBuffer& b) {
+        b.bones.resize(data->bones.size());
+        b.slots.resize(data->slots.size());
+        b.drawOrder.resize(data->slots.size());
+    };
+    size(p.mix.to);
+    size(p.mix.from);
+    for (int i = 0; i < kMaxAnimTracks; ++i) {
+        size(p.mix.shown[i]);
+        size(p.mix.snapshot[i]);
+        p.mix.mixTurn[i].resize(data->bones.size());
+        p.mix.weightTurn[i].resize(data->bones.size());
+    }
     SetToSetupPose(*data, p);
     RebuildAttachments(skeleton);
     UpdateWorld(*data, p);
@@ -163,17 +178,6 @@ SocketPose SocketWorld(const Skeleton2D& sk, int socket, const Affine2& root) {
     return DecomposeSocket(root * sk.pose.world[s.bone] * LocalMatrix(local));
 }
 
-void Play(AnimTracks& tracks, int animation, AnimPlayMode mode, float speed) {
-    AnimTrack& t = tracks.track[0];
-    t.animation = (int16_t)animation;
-    t.time      = 0.f;
-    t.speed     = std::max(0.f, speed);
-    t.mode      = mode;
-    t.paused    = false;
-    t.finished  = false;
-    t.loops     = 0;
-}
-
 void SetToSetupPose(const SkeletonData& data, SkeletonPose& pose) {
     const size_t nb = std::min(pose.local.size(), data.bones.size());
     for (size_t i = 0; i < nb; ++i) pose.local[i] = data.bones[i].setup;
@@ -196,12 +200,18 @@ float SampleKeys(const float* times, const float* values, int stride, const Anim
     return v0 + (values[(i + 1) * stride + channel] - v0) * f;
 }
 
-void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, SkeletonPose& pose) {
+namespace {
+
+// Shared by the pose (SkeletonPose) and the mixer's side buffers (PoseBuffer).
+void Sample(const SkeletonData& data, const AnimationData& anim, float time, bool delta,
+            std::vector<BoneTransform>& bones, std::vector<SlotPose>& slots,
+            std::vector<uint16_t>& drawOrder) {
+    static const BoneTransform kNoChange;
     for (const BoneTimeline& tl : anim.bones) {
         const int n = (int)tl.times.size();
-        if (tl.bone >= pose.local.size() || KeyIndex(tl.times.data(), n, time) < 0) continue;
-        const BoneTransform& setup = data.bones[tl.bone].setup;
-        BoneTransform&       b     = pose.local[tl.bone];
+        if (tl.bone >= bones.size() || KeyIndex(tl.times.data(), n, time) < 0) continue;
+        const BoneTransform& setup = delta ? kNoChange : data.bones[tl.bone].setup;
+        BoneTransform&       b     = bones[tl.bone];
         auto ch = [&](int c) {
             return SampleKeys(tl.times.data(), tl.values.data(), 2, tl.curves.data(), n, time, c);
         };
@@ -215,14 +225,14 @@ void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float t
 
     for (const SlotAttachmentTimeline& tl : anim.attachments) {
         const int i = KeyIndex(tl.times.data(), (int)tl.times.size(), time);
-        if (i < 0 || tl.slot >= pose.slots.size()) continue;
-        pose.slots[tl.slot].attachment = tl.names[(size_t)i];
+        if (i < 0 || tl.slot >= slots.size()) continue;
+        slots[tl.slot].attachment = tl.names[(size_t)i];
     }
 
     for (const SlotColorTimeline& tl : anim.colors) {
         const int n = (int)tl.times.size();
-        if (tl.slot >= pose.slots.size() || KeyIndex(tl.times.data(), n, time) < 0) continue;
-        Color4& c = pose.slots[tl.slot].color;
+        if (tl.slot >= slots.size() || KeyIndex(tl.times.data(), n, time) < 0) continue;
+        Color4& c = slots[tl.slot].color;
         auto ch = [&](int k) {
             return SampleKeys(tl.times.data(), tl.rgba.data(), 4, tl.curves.data(), n, time, k);
         };
@@ -236,16 +246,28 @@ void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float t
             key = &k;
         }
         if (key) {
-            if (key->order.empty() || key->order.size() != pose.drawOrder.size()) {
-                for (size_t i = 0; i < pose.drawOrder.size(); ++i) pose.drawOrder[i] = (uint16_t)i;
+            if (key->order.empty() || key->order.size() != drawOrder.size()) {
+                for (size_t i = 0; i < drawOrder.size(); ++i) drawOrder[i] = (uint16_t)i;
             } else {
-                std::copy(key->order.begin(), key->order.end(), pose.drawOrder.begin());
+                std::copy(key->order.begin(), key->order.end(), drawOrder.begin());
             }
         }
     }
 }
 
-bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEvents* events) {
+} // namespace
+
+void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, SkeletonPose& pose) {
+    Sample(data, anim, time, false, pose.local, pose.slots, pose.drawOrder);
+}
+
+void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, PoseBuffer& pose,
+                    bool delta) {
+    Sample(data, anim, time, delta, pose.bones, pose.slots, pose.drawOrder);
+}
+
+bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEvents* events,
+                  int trackIndex) {
     if (track.animation < 0 || track.animation >= (int)data.animations.size()) return false;
     if (track.paused || track.finished) return true;
     const AnimationData& anim = data.animations[(size_t)track.animation];
@@ -256,24 +278,24 @@ bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEven
 
     if (track.mode == AnimPlayMode::Loop) {
         if (D <= 0.f) {   // nothing to loop over: a pose; its time-0 events fire on the first update
-            if (track.loops == 0) FireRange(anim, index, 0.f, 0.f, true, events);
+            if (track.loops == 0) FireRange(anim, index, trackIndex, 0.f, 0.f, true, events);
             track.loops = 1;
             track.time  = 0.f;
             return true;
         }
         if (cur < D) {
-            FireRange(anim, index, prev, cur, false, events);
+            FireRange(anim, index, trackIndex, prev, cur, false, events);
         } else {
-            FireRange(anim, index, prev, D, true, events);   // to the end of this pass
+            FireRange(anim, index, trackIndex, prev, D, true, events);   // to the end of this pass
             cur -= D;
             ++track.loops;
             int wraps = 0;
             while (cur >= D) {                                 // whole passes inside one update
-                if (++wraps <= kMaxWrapsPerUpdate) FireRange(anim, index, 0.f, D, true, events);
+                if (++wraps <= kMaxWrapsPerUpdate) FireRange(anim, index, trackIndex, 0.f, D, true, events);
                 cur -= D;
                 ++track.loops;
             }
-            FireRange(anim, index, 0.f, cur, false, events);
+            FireRange(anim, index, trackIndex, 0.f, cur, false, events);
         }
         track.time = cur;
         return true;
@@ -281,11 +303,11 @@ bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEven
 
     // Once / Hold
     if (cur < D) {
-        FireRange(anim, index, prev, cur, false, events);
+        FireRange(anim, index, trackIndex, prev, cur, false, events);
         track.time = cur;
         return true;
     }
-    FireRange(anim, index, prev, D, true, events);
+    FireRange(anim, index, trackIndex, prev, D, true, events);
     track.time     = D;
     track.finished = true;
     if (track.mode == AnimPlayMode::Once) track.animation = -1;

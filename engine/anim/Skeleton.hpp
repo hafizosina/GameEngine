@@ -12,7 +12,31 @@ namespace Skeletons {
 void Init(Skeleton2D& skeleton, const SkeletonData* data);
 
 // Starts `animation` (index; -1 empties the track) on track 0 from time 0.
+// Cuts: a running crossfade is dropped.
 void Play(AnimTracks& tracks, int animation, AnimPlayMode mode = AnimPlayMode::Loop, float speed = 1.f);
+
+// Starts `animation` (-1 = nothing) on `track`, crossfading over `mix` seconds from whatever the
+// track shows now; 0 cuts. An empty side of the fade is the pose of the tracks below, so this also
+// fades a track in or out. Interrupting a running crossfade fades from the pose shown at that
+// moment. `startTime` = seconds into the new animation (clamped to ≥ 0). The track's weight, mask
+// and additive flag are left alone.
+void PlayMixed(AnimTracks& tracks, int track, int animation, AnimPlayMode mode, float speed,
+               float mix, float startTime = 0.f);
+inline void Stop(AnimTracks& tracks, int track, float mix = 0.f) {
+    PlayMixed(tracks, track, -1, AnimPlayMode::Loop, 1.f, mix);
+}
+
+// One frame of every track: advance (events, exactly once), sample, crossfade, and lay the tracks
+// over each other bottom to top on the setup pose → pose.local, slots, drawOrder.
+//   replace:   pose ← lerp(pose, track, weight × mask weight); bones the animation doesn't key
+//              keep what the tracks below gave them
+//   additive:  pose ← pose + (animation - setup) × weight × mask (scale multiplies, slot colour
+//              multiplies; attachments and draw order are ignored)
+// Rotation goes the short way round and keeps its side for the whole mix. Attachments and draw
+// order can't blend: a crossfade takes the incoming ones at once, a partial weight from 0.5.
+// No allocation.
+void UpdateTracks(const SkeletonData& data, SkeletonPose& pose, AnimTracks& tracks, float dt,
+                  AnimEvents* events);
 
 // Local pose ← setup pose (bones, slot attachments and colours, draw order).
 void SetToSetupPose(const SkeletonData& data, SkeletonPose& pose);
@@ -20,11 +44,16 @@ void SetToSetupPose(const SkeletonData& data, SkeletonPose& pose);
 // Writes `anim` sampled at `time` (seconds, 0..duration) over the pose. Timelines replace the
 // setup values they key; untouched bones / slots keep what the pose had.
 void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, SkeletonPose& pose);
+// The same into a side buffer. `delta`: relative to no change (rotation 0, position 0, scale 1)
+// instead of the setup pose, for additive tracks.
+void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, PoseBuffer& pose,
+                    bool delta = false);
 
 // Advances a track by dt (scaled by its speed) and handles the end (loop / once / hold). Every
 // event key passed is added to `events` (may be null) exactly once, also across a loop wrap or a
 // long frame. Returns false if the track is empty.
-bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEvents* events);
+bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEvents* events,
+                  int trackIndex = 0);
 
 // One bone's world matrix from its parent's (nullptr = root: parent is identity), honouring the
 // inherit mode. Exposed for tests.

@@ -119,6 +119,12 @@ struct SocketData {
     float       rotation = 0.f;     // degrees, in bone space
 };
 
+// Which bones a track or controller layer affects, and how much ("upper body").
+struct BoneMaskData {
+    std::string        name;
+    std::vector<float> weights;     // per bone, 0..1
+};
+
 // Defaults for an event; keys may override the values.
 struct EventData {
     std::string name;
@@ -225,6 +231,7 @@ struct SkeletonData {
     std::vector<SkinSetData>        skinSets;
     std::vector<std::string>        facings;          // [0] = the default facing; empty = no facings
     std::vector<SocketData>         sockets;
+    std::vector<BoneMaskData>       masks;
     std::vector<EventData>          events;
     std::vector<AnimationData>      animations;
     std::vector<AnimControllerData> controllers;
@@ -243,6 +250,7 @@ struct SkeletonData {
     int FindEvent(std::string_view n)      const { return Find(events, n); }
     int FindIk(std::string_view n)         const { return Find(ik, n); }
     int FindSocket(std::string_view n)     const { return Find(sockets, n); }
+    int FindMask(std::string_view n)       const { return Find(masks, n); }
     int FindSkinSet(std::string_view n)    const { return Find(skinSets, n); }
     int FindController(std::string_view n) const { return Find(controllers, n); }
     int FindFacing(std::string_view n) const {
