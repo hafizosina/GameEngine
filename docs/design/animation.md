@@ -1,6 +1,6 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: stages 1, 4, 5 and 6a done (stage 5: 2026-12-11, branch `feat/anim-stage5`)** — stage 1: skeleton core with rigid parts, our JSON
+> **Status: stages 1, 2, 4, 5 and 6a done (stage 2: 2026-12-22, branch `feat/anim-stage2`)** — stage 1: skeleton core with rigid parts, our JSON
 > format, events, mesh draw path, F4 overlay, Rig Lab. Stage 4: 1- and 2-bone IK constraints from JSON
 > (bendPositive, mix, stretch, compress, uniform, maxStretch) with runtime targets (`SkeletonTargets`),
 > and the procedural layer (`BoneOverrides`: per-bone scale / rotation, volume-preserving squash) plus a
@@ -8,10 +8,11 @@
 > easing core lives in `engine/tween/` (not `anim/`), effect components `HitFlash` (silhouette shader),
 > `Blink`, `AlphaFade` (not `Fade`: raylib clash), `TweenTransform`, `CameraShake` (trauma model) —
 > see [../guide/effects.md](../guide/effects.md). Stage 5: `AnimController` (params, states with
-> `interrupt`, transitions with conditions / exit time / priority / force / toSelf; `mix` stored for
-> stage 2), skins on top of the default + `skinSets`, per-skin `facings`, `sockets` + `SocketFollow`;
+> `interrupt`, transitions with conditions / exit time / priority / force / toSelf; crossfaded
+> since stage 2), skins on top of the default + `skinSets`, per-skin `facings`, `sockets` + `SocketFollow`;
 > the event hooks (hit window, footstep sound, spawn from a socket) are game code in
-> `game/src/animation/AnimHooks.hpp`. Stages 2, 3, 6b, 7 and the importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
+> `game/src/animation/AnimHooks.hpp`. Stage 2: crossfades, 4 tracks, bone masks,
+> additive tracks, controller layers. Stages 3, 6b, 7 and the importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
 > spawn), not a `SkeletonPosePool` in `World`; there is no separate `IKSystem` / `BoneOverrideSystem` —
 > `SkeletonWorldSystem` runs procedural layer → world pass → IK in one call (same order as designed);
 > look-at is a one-bone IK constraint with a runtime target, and velocity stretch / impact squash /
@@ -138,7 +139,7 @@ AnimationData                ◀── AnimTracks   { track[4]: anim, time, spee
 **Done when:** a test character of rigid parts walks with a stretching arm reach and a squash on
 landing, from JSON, on Linux and the phone.
 
-## Stage 2 — mixing and tracks
+## Stage 2 — mixing and tracks  (done 2026-12-22, see status)
 
 - Crossfade between animations (`mix` duration per pair, default in data).
 - Up to 4 tracks blended in order with weights: e.g. track 0 = walk (whole body), track 1 = aim / shoot

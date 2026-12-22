@@ -1,4 +1,4 @@
-# Skeletal animation (stage 1: rigid parts · stage 4: IK and the procedural layer · stage 5: controller, skins, sockets)
+# Skeletal animation (stage 1: rigid parts · stage 2: mixing · stage 4: IK and the procedural layer · stage 5: controller, skins, sockets)
 
 Characters are built from textured parts on a bone hierarchy. Bones move, rotate, **scale and
 stretch** (and shear); slots draw region attachments in a draw order; animations key all of it in
@@ -9,7 +9,8 @@ data-defined **controller** picks the animation from parameters, **skins** and *
 ([Controller, skins, sockets](#controller-skins-facing-and-sockets-stage-5)). Design and later stages: [../design/animation.md](../design/animation.md).
 
 Code: `engine/anim/`. Test app: the **Anim Lab** (`scons app=animlab && ./build/AnimLab`): Rig Lab, Effects Lab,
-Controller & Skins, Horse — see [Anim Lab](#anim-lab-test-app).
+Controller & Skins, Horse, Mixing — see [Anim Lab](#anim-lab-test-app). Playable test case: the
+**Anim Proto** (`scons app=animproto && ./build/AnimProto`), see [Anim Proto](#anim-proto-playable-test-case).
 
 ---
 
@@ -57,11 +58,11 @@ for (auto [e, ev] : reg.View<AnimEvents>().each())
 | Component | Fields |
 |---|---|
 | `Skeleton2D` | `data` (shared `SkeletonData*`), `pose` (local transforms, world matrices, slot state, draw order — sized once by `Skeletons::Init`), `skin`, `tint`, `layer`, `sortOffset`, `visible` |
-| `AnimTracks` | `track[1]`: `animation` (index, -1 = empty), `time` (s), `speed` (≥ 0), `mode`, `paused`, `finished`, `loops` |
-| `AnimEvents` | fixed buffer of 16 `AnimEvent {event, animation, time, intValue, floatValue, stringValue}` + `count`, `dropped`; cleared every frame |
+| `AnimTracks` | `track[4]`: `animation` (index, -1 = empty), `time` (s), `speed` (≥ 0), `mode`, `paused`, `finished`, `loops`; stage 2: `weight`, `mask` (-1 = all bones), `additive`, the running crossfade (`IsMixing()`, `MixProgress()`) |
+| `AnimEvents` | fixed buffer of 16 `AnimEvent {event, animation, track, time, intValue, floatValue, stringValue}` + `count`, `dropped`; cleared every frame |
 | `BoneOverrides` | procedural layer, fixed 8 `BoneOverride {bone, scaleX ×, scaleY ×, rotation +}`; `Set`, `SetSquash(bone, s)`, `Remove`, `Clear` — see [IK and the procedural layer](#ik-and-the-procedural-layer) |
 | `SkeletonTargets` | runtime IK targets, fixed 4 `IkTarget {constraint, hasPoint, point (skeleton space), mix, bend}`; `Set(c, point, mix)`, `SetMix`, `SetBend`, `Remove`, `Clear` |
-| `AnimController` | stage 5: `data`, `state`, `previous`, `lastTransition`, `changed` (this frame), `changes`, `pendingMix`, fixed `params[16]` — owns track 0; write it only through `AnimControllers::Set*` |
+| `AnimController` | stage 5: `data`, `state`, `previous`, `lastTransition`, `changed` (this frame), `changes`, `pendingMix`, fixed `params[16]`; stage 2: `Layer(i)`, `mixing` — layer i owns track i; write it only through `AnimControllers::Set*` |
 | `SocketFollow` | stage 5: `target` entity, `socket` index, `rotationOffset`, `followRotation`, `flipSprite` — this entity's `Transform2D` follows the socket (render-only) |
 
 Play modes: `Loop` wraps (events once per pass), `Once` plays once then empties the track (pose returns
@@ -71,8 +72,8 @@ to setup), `Hold` plays once and holds the last frame. `finished` is set by `Onc
 
 | System | Phase | Does |
 |---|---|---|
-| `AnimControllerSystem` | FrameAnimation, first | per `AnimController`: at most one transition, track 0's animation / speed, facing param → skin table |
-| `SkeletonAnimSystem` | FrameAnimation | clears `AnimEvents`; per skeleton with `AnimTracks`: setup pose → advance track (events) → sample timelines |
+| `AnimControllerSystem` | FrameAnimation, first | per `AnimController`: at most one transition per layer, each layer's track (animation, crossfade, speed), facing param → skin table |
+| `SkeletonAnimSystem` | FrameAnimation | clears `AnimEvents`; per skeleton with `AnimTracks`: advance the tracks (events) → setup pose → each track over it, crossfaded, masked, weighted |
 | `SkeletonWorldSystem` | FrameAnimation, after it | `BoneOverrides` → bone world matrices (2×3 affine, one parent-first pass, skeleton space) → IK constraints (with `SkeletonTargets`) |
 | `SocketFollowSystem` | FrameAnimation, after the world pass | `SocketFollow` entities take their socket's position / rotation (and `Interpolation`, so they draw in step) |
 | `SkeletonRenderSystem::Submit` | scene Render | every slot with an attachment → a 4-vertex mesh in the `RenderQueue` |
@@ -97,7 +98,7 @@ slot's draw-order position, so the skeleton sorts with sprites as one unit and i
 ### Debug
 
 **F4** (desktop, debug builds) toggles the bone overlay for the top scene's registry: a line per bone
-along its X axis (length × stretch), joints, and the playing animation with its time.
+along its X axis (length × stretch), joints, and every active track: index, animation, time, and how far a crossfade is.
 `SkeletonDebugDraw::DrawSkeleton(renderer, sk, root, unit)` draws one skeleton anywhere (Rig Lab uses it
 inside its view transform).
 
@@ -301,6 +302,68 @@ overshoot, < 1 jiggles), `AtRest(s, target)`.
 
 ---
 
+## Mixing, tracks and layers (stage 2)
+
+A skeleton plays up to **4 tracks**, blended bottom to top. Track 0 lies over the setup pose, each
+higher one over the result below it. With a controller you never touch tracks: **layer i owns track i**.
+
+- **Crossfade.** A change with a mix time fades from the old animation to the new one (smoothstep). The
+  old one keeps moving while it fades, but fires no events. Interrupting a running mix fades from the
+  pose on screen, so quick presses never jump. A rotation takes the short way round and keeps its side.
+  Attachments and draw order can't blend: they switch when the mix starts.
+- **Mask.** A track can be limited to some bones, so the upper body attacks while the legs run.
+- **Additive.** A track can add its *change from the setup pose* to whatever is below (flinch, recoil,
+  breathing). Make such an animation start and end at no change and it leaves no trace.
+- One track with no mix is exactly the plain sampled pose, at the same cost as before.
+
+```cpp
+Skeletons::Play(tracks, walk, AnimPlayMode::Loop);                                 // track 0, cut
+Skeletons::PlayMixed(tracks, 0, run, AnimPlayMode::Loop, 1.f, 0.2f);               // crossfade 0.2 s
+tracks.track[1].mask = (int16_t)rig->FindMask("upper");
+Skeletons::PlayMixed(tracks, 1, attack, AnimPlayMode::Hold, 1.f, 0.06f);           // over the walk
+Skeletons::Stop(tracks, 1, 0.15f);                                                 // fade it out
+```
+
+In data (`"masks"` on the skeleton, the rest on a controller):
+
+```json
+"masks": { "upper": { "bones": ["torso", { "name": "head", "weight": 0.5 }], "children": true } },
+"controllers": { "fighter": {
+  "params": { "speed": {"type": "float"}, "attack": {"type": "trigger"}, "hurt": {"type": "trigger"} },
+  "defaultMix": 0.15,
+  "states": { "walk": {"animation": "walk"}, "run": {"animation": "run"} },
+  "transitions": [ {"from": "walk", "to": "run", "when": [{"param": "speed", "op": ">", "value": 110}], "sync": true} ],
+  "layers": [
+    { "name": "action", "mask": "upper", "start": "none",
+      "states": { "none": {}, "attack": {"animation": "attack", "mode": "hold", "interrupt": "never"} },
+      "transitions": [ {"from": "none", "to": "attack", "when": [{"param": "attack"}], "mix": 0.06},
+                       {"from": "attack", "to": "none", "exitTime": 1} ] },
+    { "name": "react", "additive": true, "start": "none",
+      "states": { "none": {}, "flinch": {"animation": "flinch", "mode": "hold"} },
+      "transitions": [ {"from": "any", "to": "flinch", "when": [{"param": "hurt"}], "toSelf": true},
+                       {"from": "flinch", "to": "none", "exitTime": 1} ] } ] } }
+```
+
+| Field | Meaning |
+|---|---|
+| `masks` | name → `bones` (names, or `{name, weight}`), `children` (default `true`: everything below them too) |
+| `defaultMix` | crossfade seconds for transitions without a `mix`; per controller, overridable per layer; missing = 0 = cut |
+| transition `sync` | the new animation starts at the old one's normalised time (walk → run keeps the step) |
+| `layers` | at most 3 above the base; each has `name`, `mask`, `weight` (1), `additive`, `defaultMix`, `start`, `states`, `transitions`. All layers share the params |
+| state without `animation` | upper layers only: the layer shows nothing and what is below comes through |
+
+The controller's own `states` are layer 0, read as `ctrl.state`; `ctrl.Layer(i)` gives any layer. Every
+layer looks at the params before triggers are reset, so one trigger can move two layers. A trigger stays
+set until a transition uses it: don't set `attack` during a swing unless a second swing should follow.
+`ctrl.mixing = false` makes every transition cut, to compare by eye.
+
+**Feet and crossfades.** Mixing blends joint angles, so between two poses with planted feet a foot can
+dip below the ground while the mix runs: up to ~2.5 units on the lab's ~100-unit rigs, at the worst
+starting phase. Short mixes and `sync` help. The horse keeps a cut wherever a mix would sink a hoof more
+than 1 unit. The real cure is a foot IK target held on the ground.
+
+---
+
 ## Controller, skins, facing and sockets (stage 5)
 
 ### Controller
@@ -356,7 +419,7 @@ skin facing. `AnimController::changed` / `previous` / `lastTransition` say what 
 |---|---|
 | `params` | name → `type` `float` · `int` · `bool` · `trigger`, `default`; at most 16 |
 | state | `animation`, `speed` (1), `speedParam` (float / int param multiplying it), `mode` `loop` · `once` · `hold`, `interrupt` `"always"` (default) · `"never"` · a normalised time (leavable after that many passes) |
-| transition | `from` (state or `any`), `to`, `when` (all must hold), `exitTime` (normalised: 1 = end of one pass), `mix` (s, **stored only**: transitions cut until stage 2 mixing), `priority`, `force`, `toSelf` (any-state may re-enter its own state) |
+| transition | `from` (state or `any`), `to`, `when` (all must hold), `exitTime` (normalised: 1 = end of one pass), `mix` (crossfade s; default `defaultMix`, else 0 = cut), `sync`, `priority`, `force`, `toSelf` (any-state may re-enter its own state) |
 | condition | `param`, `op` `>` `>=` `<` `<=` `==` `!=`, `value`; no `op` = bool true / trigger set |
 
 ### Skins and facing
@@ -404,7 +467,7 @@ in FrameAnimation. The demo has no skeletal character yet, so `GameplayScene` do
 
 ```bash
 scons app=animlab && ./build/AnimLab          # desktop, mouse
-./build/AnimLab --selftest                    # synthetic touches, 109 checks → animlab-selftest.txt
+./build/AnimLab --selftest                    # synthetic touches, 135 checks → animlab-selftest.txt
 ANIMLAB_SCREEN=1 ./build/AnimLab              # open screen 2 (Effects Lab) directly
 bash scripts/build-android.sh debug animlab   # APK: com.zhenzhu.animlab, label "Anim Lab"
 ```
@@ -413,7 +476,7 @@ The Anim Lab tests **only** the animation framework (`engine/anim`, `engine/twee
 components); the UI / touch framework has its own app, the UI Lab ([ui.md](ui.md#ui-lab-test-app)).
 Both use the shared lab harness `apps/labkit/` (screen frame, Works / Broken verdicts, report,
 summary screen, `LabScript` self-test steps) and never include each other. Screens: 1 Rig Lab, 2
-Effects Lab ([effects.md](effects.md)), 3 Controller & Skins, 4 Horse, 5 summary. Logcat tag `ZhenzhuAnimLab`. New animation screens go here: add a `tests/*.cpp` with a `Make…Test()` factory, list it in
+Effects Lab ([effects.md](effects.md)), 3 Controller & Skins, 4 Horse, 5 Mixing, 6 summary. Logcat tag `ZhenzhuAnimLab`. New animation screens go here: add a `tests/*.cpp` with a `Make…Test()` factory, list it in
 `MakeAnimLabTests()` and add its checks to `BuildAnimLabSelfTest` (`apps/animlab/src/AnimLabApp.cpp`).
 
 ## Rig Lab
@@ -474,6 +537,33 @@ from the gallop (state trail `jump > air > land > run`, height ≥ 40), the bad 
 (`air > stumble > struggle > fall > down`, one thud, ground stopped, no jump while down), getting up,
 and that no hoof ever went below the ground.
 
+## Mixing
+
+Anim Lab screen 5: two `rig.fighter` figures get the same speed; only the right one attacks (upper-body
+layer) and flinches (additive layer), so the left one is a live reference. Buttons: Idle, Walk, Run,
+Attack, Flinch, Bones, Mixing on / off, and a slider for the mix time. The self-test (26 checks) covers:
+no joint jumps when a crossfade starts, and one does with mixing off; the legs of both figures are
+identical during an attack (0.000 units); one `hit` event per attack; no trace left by a flinch.
+
+The fighter (`apps/art/make_fighter_rig.py`, 14 bones, 8 animations) is generated like the horse and
+written into both apps that use it. Its walk and run divide the `speed` param (units / s) by their own
+ground speed, so feet don't skate. `red` is its second skin.
+
+## Anim Proto (playable test case)
+
+```bash
+scons app=animproto && ./build/AnimProto            # WASD, J attack, H hit me, K fall; or the mouse
+./build/AnimProto --selftest                        # 24 checks, real touches; exit code = failures
+bash scripts/build-android.sh release animproto     # com.zhenzhu.animproto, label "Anim Proto"
+```
+
+`apps/animproto` uses the engine only (nothing from `game/`, no lab harness). One arena, a fighter on a
+joystick, dummies and a crowd. The fighter is a Box2D body; game code only sets `speed`, `attack`, `hurt`
+and `down`. The `hit` event opens the sword's window for as long as its float says; three hits knock a
+fighter down. On screen: Mixing on / off, Bones, Crowd 1 / 10 / 30, frame rate and animation time (also
+logged every 5 s). It exists to try animation features in motion: extend it, or replace it, when a new
+feature needs a different test case. Numbers: `apps/animproto/config/game_config.json`.
+
 ## Lab art
 
 Every lab texture (both apps) is drawn as code in the flat vector style by
@@ -491,9 +581,8 @@ sizes and slice borders. Re-run it after changing a part or a rig's parts; never
 - Per-key `preserveVolume` / `minScale` / `maxScale` flags (keyed squash still writes both scales);
   IK softness; transform / path constraints; IK on bones with non-`normal` inheritance is approximate.
 - **Meshes / skinning / deform** — `region` is the only attachment type.
-- **Mixing**: one track, no crossfade, no additive layers.
-- **Mixing on transitions**: a controller transition's `mix` is stored (`AnimController::pendingMix`) but
-  transitions cut until stage 2.
+- **Foot planting during a crossfade** (see [Mixing](#mixing-tracks-and-layers-stage-2)): a foot can dip
+  a little; needs foot IK targets.
 - **Pose pool** in `World`: poses are per-instance buffers in `Skeleton2D` (sized at spawn, never per
   frame) instead of the design's `SkeletonPosePool` — no destroy hooks needed, at the cost of one
   allocation per spawn. Revisit if pooled-character churn shows up in profiles.

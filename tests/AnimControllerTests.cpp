@@ -642,7 +642,8 @@ std::string ReadText(const char* path) {
 
 TEST(AnimLabRigsLoad) {
     for (const char* path : { "apps/animlab/config/rig/stickman.json", "apps/animlab/config/rig/knight.json",
-                              "apps/animlab/config/rig/horse.json" }) {
+                              "apps/animlab/config/rig/horse.json", "apps/animlab/config/rig/fighter.json",
+                              "apps/animproto/config/rig/fighter.json" }) {
         const std::string text = ReadText(path);
         CHECK(!text.empty());
         auto r = LoadSkeletonJsonText(text, path, FakeTexture);

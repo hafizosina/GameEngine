@@ -47,9 +47,10 @@ bash scripts/build-deps-android.sh
 scons platform=android app=game  debug=0
 scons platform=android app=uilab debug=0
 scons platform=android app=animlab debug=0
+scons platform=android app=animproto debug=0
 
 # APKs (Gradle flavors) → android/build/outputs/apk/<app>/debug/MyGame-<app>-debug.apk
-cd android && ./gradlew assembleGameDebug assembleUilabDebug assembleAnimlabDebug
+cd android && ./gradlew assembleGameDebug assembleUilabDebug assembleAnimlabDebug assembleAnimprotoDebug
 
 # or the whole pipeline for one app, with an optional adb install at the end
 bash scripts/build-android.sh debug uilab
@@ -60,6 +61,7 @@ adb shell am start -n com.zhenzhu.uilab/com.zhenzhu.engine.ZhenzhuActivity
 adb logcat -s ZhenzhuUILab Zhenzhu
 adb pull /sdcard/Android/data/com.zhenzhu.uilab/files/   # reports saved by the UI Lab
 # Anim Lab: same with animlab / com.zhenzhu.animlab / adb logcat -s ZhenzhuAnimLab Zhenzhu
+# Anim Proto: animproto / com.zhenzhu.animproto / adb logcat -s Zhenzhu
 ```
 
 **Always use `./gradlew`, never a system-wide `gradle`** — AGP 8.2 does not work with Gradle 9.x, and

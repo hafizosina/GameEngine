@@ -26,6 +26,7 @@ The build produces:
 ```bash
 scons app=uilab              # build/UILab: UI / touch framework lab (apps/uilab)
 scons app=animlab            # build/AnimLab: animation framework lab (apps/animlab)
+scons app=animproto          # build/AnimProto: playable animation test case (apps/animproto)
                              # both labs also compile the shared harness apps/labkit/src
 scons app=tests              # builds build/EngineTests from tests/*.cpp against libzhenzhu-engine.a
 ./build/EngineTests          # runs every test; never opens a window

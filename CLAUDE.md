@@ -16,6 +16,7 @@ engine/    core platform data assets resources async pool ecs physics renderer i
            audio scene ui tilemap utils world anim   ← generic, reusable; no game types in here
 game/      config/ (6 JSON files)  assets/  src/{main.cpp, assets/, ai/, dev/, entities/, scenes/}
 apps/      uilab/ (UI + touch test app)  animlab/ (animation test app)  labkit/ (their shared harness)
+           animproto/ (playable animation test case, engine only)
 android/   gradle project      scripts/   android build helpers
 docs/      guide/ (how to use) · rules.md (12 rules) · design/ (not built yet) · handoff/ (project state)
 ```
