@@ -401,6 +401,12 @@ void Renderer2D::DrawTexturedMesh(Texture2D tex, const MeshVertex* verts, int ve
         }
     }
     rlEnd();
+    // Leave the batch in RL_QUADS, the mode raylib's own draws assume. Otherwise the current draw
+    // stays {RL_TRIANGLES, tex}: a following DrawTexturePro with the SAME texture skips its
+    // rlSetTexture (already current), then its rlBegin(RL_QUADS) changes the mode and resets the
+    // texture to the default white one — the sprite draws as a white box.
+    rlBegin(RL_QUADS);
+    rlEnd();
     rlSetTexture(0);
 }
 

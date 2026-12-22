@@ -480,22 +480,24 @@ Guide: `docs/guide/effects.md`. Headless, no allocation.
 
 ---
 
-## anim/ — skeletal animation (stage 1 rigid parts + stage 4 IK / procedural layer)
+## anim/ — skeletal animation (stage 1 rigid parts + stage 4 IK / procedural layer + stage 5 controller, skins, sockets)
 
 Guide: `docs/guide/animation.md`. No raylib below the render system; skeleton math is headless.
 
 | File | What |
 |---|---|
-| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds), `IkConstraintData` (1- or 2-bone, target bone, mix, bendPositive, stretch / compress / uniform / maxStretch; `ik` in application order) |
+| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds), `IkConstraintData` (1- or 2-bone, target bone, mix, bendPositive, stretch / compress / uniform / maxStretch; `ik` in application order); stage 5: `facings`, `skinSets`, `SocketData` (`sockets`), `controllers`, skin facing entries; `FindSkin/FindSkinSet/FindFacing/FindSocket/FindController/FindEvent` |
 | `AnimCurve.hpp` | linear / stepped / normalised cubic bezier; `AnimCurves::Apply` |
 | `Affine2.hpp` | 2×3 matrix: `Apply`, `ApplyVector`, `*`, `Inverse`, `FromTRS` |
 | `SkeletonLoader.hpp/.cpp` | our JSON → `SkeletonData` + validation (`errors` fatal, `warnings`); texture resolver callback |
 | `SkeletonLibrary.hpp/.cpp` | ServiceLocator service: `Get(assetId)` via `ResourceManager::LoadData` + `LoadTexture`, cached (failures too) |
-| `Skeleton2D.hpp` | components `Skeleton2D` (data*, `SkeletonPose` sized once), `AnimTracks` (track[1]), `AnimEvents` (fixed 16), `BoneOverrides` (fixed 8: bone → scaleX / scaleY ×, rotation +; `SetSquash(bone, s)`, `Squash(s)` = {1/(1-s), 1-s}), `SkeletonTargets` (fixed 4: constraint → skeleton-space point, mix, bend) |
-| `Skeleton.hpp/.cpp` | `Skeletons::Init/Play/SetToSetupPose/ApplyAnimation/AdvanceTrack/BoneWorld/LocalMatrix/ApplyOverrides/UpdateWorld(data, pose, overrides*, targets*)` |
+| `Skeleton2D.hpp` | components `Skeleton2D` (data*, `SkeletonPose` sized once), `AnimTracks` (track[1]), `AnimEvents` (fixed 16), `BoneOverrides` (fixed 8: bone → scaleX / scaleY ×, rotation +; `SetSquash(bone, s)`, `Squash(s)` = {1/(1-s), 1-s}), `SkeletonTargets` (fixed 4: constraint → skeleton-space point, mix, bend); stage 5: `Skeleton2D::skins[4]` / `facing`, `AnimController` (params, state, previous, changed, pendingMix), `SocketFollow` (target, socket, rotationOffset, followRotation, flipSprite) |
+| `Skeleton.hpp/.cpp` | `Skeletons::Init/Play/SetToSetupPose/ApplyAnimation/AdvanceTrack/BoneWorld/LocalMatrix/ApplyOverrides/UpdateWorld(data, pose, overrides*, targets*)`; stage 5: `SetSkins/SetSkin/SetSkinSet/SetFacing/RebuildAttachments/SlotAttachment`, `SocketWorld(sk, socket, root)` → `SocketPose {matrix, position, rotation, scale, mirrored, valid}`, `DecomposeSocket` |
 | `SkeletonIK.cpp` | `Skeletons::ApplyIk` — one-bone aim, two-bone (law of cosines; bisection if the first bone's own scale is non-uniform), stretch, mix; solved in the first bone's parent space so mirrored / non-uniform parents are exact |
 | `Spring.hpp` | `SpringFloat` + `Springs::Step(s, target, stiffness, damping, dt)` (sub-stepped), `DampingForRatio`, `AtRest` |
-| `SkeletonSystems.hpp` | `SkeletonAnimSystem`, `SkeletonWorldSystem` (Phase::FrameAnimation; reads `BoneOverrides` / `SkeletonTargets` if present) |
+| `AnimControllerData.hpp` | stage 5 data: `AnimParamData` (float / int / bool / trigger, ≤ 16), `AnimCondition`, `AnimStateData` (animation, speed, speedParam, mode, `AnimInterrupt` always / never / afterTime), `AnimTransitionData` (from / any, to, conditions, exitTime, mix, priority, force, toSelf, triggerMask), `AnimControllerData` (`FindParam/FindState`, start, facingParam) |
+| `AnimController.hpp/.cpp` | `AnimControllers::Init/SetFloat/SetInt/SetBool/SetTrigger/ResetTrigger/Get/NormalizedTime/EnterState/Update` (≤ 1 transition per frame, no allocation) |
+| `SkeletonSystems.hpp` | `AnimControllerSystem`, `SkeletonAnimSystem`, `SkeletonWorldSystem` (Phase::FrameAnimation, in that order; the world system reads `BoneOverrides` / `SkeletonTargets` if present), `SocketFollowSystem` (after the world system) |
 | `SkeletonRenderSystem.hpp` | `SkeletonRenderSystem::Submit(reg, queue, alpha)`; `Skeletons::RootMatrix/SubmitSkeleton/BoneWorldPosition/WorldToSkeleton` |
 | `SkeletonDebugDraw.hpp` | bone overlay (F4, Rig Lab) |
 
@@ -556,6 +558,8 @@ class AudioManager {
     void StopMusic();  void PauseMusic();  void ResumeMusic();  bool IsMusicPlaying() const;
 };
 ```
+`SoundById.hpp`: `bool PlaySoundById(assetId, bus = "sfx")` — loads through `ResourceManager` (cached) and
+plays on the bus; false if the services or the asset are missing (used by the animation footstep hook).
 Buses: `master`, `sfx`, `music`; effective volume = bus × master. `MusicPlayer` additionally supports
 `CrossfadeTo(id, duration)`.
 

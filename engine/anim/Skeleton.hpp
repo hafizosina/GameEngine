@@ -52,6 +52,42 @@ bool ApplyIk(const SkeletonData& data, const IkConstraintData& ik, Vec2 target, 
 // The local 2×3 matrix of a bone transform (rotation, scale, shear, position).
 Affine2 LocalMatrix(const BoneTransform& t);
 
+// ── Skins and facing ──────────────────────────────────────────────────────────────────────────
+// The attachment a slot draws = the default skin, then each active skin in order (a later one
+// wins), each with its entries for the current facing over its facing-neutral ones. The result
+// is the per-instance table pose.attachments, rebuilt by these calls only (never per frame, no
+// allocation: Init sized it).
+
+// Active skins on top of the default skin, back to front (e.g. { outfit, hat }). Indices into
+// data->skins; 0 (default) and invalid indices are skipped; at most Skeleton2D::kMaxSkins.
+void SetSkins(Skeleton2D& skeleton, const int* skins, int count);
+inline void SetSkin(Skeleton2D& skeleton, int skin) { SetSkins(skeleton, &skin, skin > 0 ? 1 : 0); }
+// A named combination from the JSON "skinSets" (index into data->skinSets; -1 = default only).
+void SetSkinSet(Skeleton2D& skeleton, int skinSet);
+// Facing index into data->facings (clamped; 0 when the skeleton declares none). Rebuilds only if
+// it changed. Mirroring (left = side + Transform2D::scale.x = -1) stays on the root.
+void SetFacing(Skeleton2D& skeleton, int facing);
+// Rebuilds pose.attachments from skins + facing (SetSkins / SetFacing call it).
+void RebuildAttachments(Skeleton2D& skeleton);
+// Attachment index the slot draws now (its pose attachment name through the table), -1 = none.
+int  SlotAttachment(const Skeleton2D& skeleton, int slot);
+
+// ── Sockets ───────────────────────────────────────────────────────────────────────────────────
+// A socket's transform with the entity root applied. `rotation` is the direction of the socket's
+// X axis (degrees, clockwise on screen); scale.y < 0 and `mirrored` when the skeleton is mirrored
+// (draw an attached sprite with flipY).
+struct SocketPose {
+    Affine2 matrix;
+    Vec2    position;
+    float   rotation = 0.f;
+    Vec2    scale    = { 1.f, 1.f };
+    bool    mirrored = false;
+    bool    valid    = false;
+};
+SocketPose SocketWorld(const Skeleton2D& skeleton, int socket, const Affine2& root);
+// Decomposes any world matrix the same way (position, X-axis rotation, signed scale).
+SocketPose DecomposeSocket(const Affine2& m);
+
 // Sample value helpers (tests): eased value of a 1-channel key list at `time`.
 float SampleKeys(const float* times, const float* values, int stride, const AnimCurve* curves,
                  int keyCount, float time, int channel);

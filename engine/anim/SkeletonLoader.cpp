@@ -378,6 +378,52 @@ void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonT
     r.uvs[3] = { r.src.x,           r.src.y + r.src.h };
 }
 
+// Facing names: "facings": ["side", "front", "back"]; the first is the default.
+void LoadFacings(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* arr = ArrayField(c, root, "facings", "facings");
+    if (!arr) return;
+    for (size_t i = 0; i < arr->size(); ++i) {
+        const Json& f = (*arr)[i];
+        if (!f.is_string() || f.get<std::string>().empty()) {
+            c.Error("facings[" + std::to_string(i) + "] must be a non-empty name");
+            continue;
+        }
+        const std::string n = f.get<std::string>();
+        if (d.FindFacing(n) >= 0) { c.Error("facing '" + n + "': duplicate name"); continue; }
+        d.facings.push_back(n);
+    }
+}
+
+// slot name -> attachment name -> attachment (or null = hide). Calls put(slot, name, attachment)
+// for every entry; attachment = SkinData::kHidden for null.
+template<typename Put>
+void LoadSlotMap(Ctx& c, const Json& atts, const std::string& where, SkeletonData& d,
+                 const SkeletonTextureResolver& textures, Put put) {
+    for (auto it = atts.begin(); it != atts.end(); ++it) {
+        const int slot = d.FindSlot(it.key());
+        if (slot < 0) { c.Error(where + ": unknown slot '" + it.key() + "'"); continue; }
+        if (!it->is_object()) { c.Error(where + ": slot '" + it.key() + "' must map names to attachments"); continue; }
+        for (auto at = it->begin(); at != it->end(); ++at) {
+            const std::string aw = where + " slot '" + it.key() + "' attachment '" + at.key() + "'";
+            if (at->is_null()) {   // this skin / facing hides the attachment
+                put((uint16_t)slot, (uint16_t)InternName(d, at.key()), SkinData::kHidden);
+                continue;
+            }
+            if (!at->is_object()) { c.Error(aw + " must be an object (or null to hide it)"); continue; }
+            const std::string type = Str(c, *at, "type", aw);
+            if (!type.empty() && type != "region") {
+                c.Error(aw + ": unsupported type '" + type + "' ('region' only; points go in \"sockets\")");
+                continue;
+            }
+            RegionAttachment r;
+            r.name = at.key();
+            LoadRegion(c, *at, aw, textures, r);
+            put((uint16_t)slot, (uint16_t)InternName(d, r.name), (uint16_t)d.attachments.size());
+            d.attachments.push_back(std::move(r));
+        }
+    }
+}
+
 void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureResolver& textures) {
     const Json* arr = ArrayField(c, root, "skins", "skins");
     if (arr) {
@@ -391,26 +437,19 @@ void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureR
             where = "skin '" + skin.name + "'";
             if (d.FindSkin(skin.name) >= 0) { c.Error(where + ": duplicate name"); continue; }
             skin.perSlot.resize(d.slots.size());
-            if (const Json* atts = ObjectField(c, s, "attachments", where)) {
-                for (auto it = atts->begin(); it != atts->end(); ++it) {
-                    const int slot = d.FindSlot(it.key());
-                    if (slot < 0) { c.Error(where + ": unknown slot '" + it.key() + "'"); continue; }
-                    if (!it->is_object()) { c.Error(where + ": slot '" + it.key() + "' must map names to attachments"); continue; }
-                    for (auto at = it->begin(); at != it->end(); ++at) {
-                        const std::string aw = where + " slot '" + it.key() + "' attachment '" + at.key() + "'";
-                        if (!at->is_object()) { c.Error(aw + " must be an object"); continue; }
-                        const std::string type = Str(c, *at, "type", aw);
-                        if (!type.empty() && type != "region") {
-                            c.Error(aw + ": unsupported type '" + type + "' (stage 1 has 'region' only)");
-                            continue;
-                        }
-                        RegionAttachment r;
-                        r.name = at.key();
-                        LoadRegion(c, *at, aw, textures, r);
-                        skin.perSlot[(size_t)slot].push_back(
-                            { (uint16_t)InternName(d, r.name), (uint16_t)d.attachments.size() });
-                        d.attachments.push_back(std::move(r));
-                    }
+            if (const Json* atts = ObjectField(c, s, "attachments", where))
+                LoadSlotMap(c, *atts, where, d, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
+                    skin.perSlot[slot].push_back({ name, att });
+                });
+            if (const Json* fac = ObjectField(c, s, "facings", where)) {
+                for (auto f = fac->begin(); f != fac->end(); ++f) {
+                    const std::string fw = where + " facing '" + f.key() + "'";
+                    const int fi = d.FindFacing(f.key());
+                    if (fi < 0) { c.Error(where + ": unknown facing '" + f.key() + "' (declare it in \"facings\")"); continue; }
+                    if (!f->is_object()) { c.Error(fw + " must map slots to attachments"); continue; }
+                    LoadSlotMap(c, *f, fw, d, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
+                        skin.facingEntries.push_back({ (uint16_t)fi, slot, name, att });
+                    });
                 }
             }
             d.skins.push_back(std::move(skin));
@@ -428,10 +467,80 @@ void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureR
     }
 }
 
+// "skinSets": { "knight": ["red", "hat"] } - named combinations (Skeletons::SetSkinSet).
+void LoadSkinSets(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* obj = ObjectField(c, root, "skinSets", "skinSets");
+    if (!obj) return;
+    for (auto it = obj->begin(); it != obj->end(); ++it) {
+        const std::string where = "skin set '" + it.key() + "'";
+        if (!it->is_array()) { c.Error(where + " must be an array of skin names"); continue; }
+        if (it->size() > (size_t)SkinSetData::kMaxSkins) {
+            c.Error(where + ": at most " + std::to_string(SkinSetData::kMaxSkins) + " skins");
+            continue;
+        }
+        SkinSetData set;
+        set.name = it.key();
+        bool ok = true;
+        for (const Json& n : *it) {
+            const int s = n.is_string() ? d.FindSkin(n.get<std::string>()) : -1;
+            if (s < 0) { c.Error(where + ": unknown skin " + n.dump()); ok = false; break; }
+            set.skins.push_back((int16_t)s);
+        }
+        if (ok) d.skinSets.push_back(std::move(set));
+    }
+}
+
 bool SlotHasAttachment(const SkeletonData& d, int slot, int nameIndex) {
     for (const SkinData& s : d.skins)
-        if (s.Find((uint16_t)slot, nameIndex) >= 0) return true;
+        if (s.Mentions((uint16_t)slot, nameIndex)) return true;
     return false;
+}
+
+// Numbers every (slot, attachment name) pair any skin can fill: the per-instance table's keys.
+void BuildAttachmentKeys(SkeletonData& d) {
+    d.slotKeyStart.assign(d.slots.size() + 1, 0);
+    d.keyNames.clear();
+    for (size_t slot = 0; slot < d.slots.size(); ++slot) {
+        d.slotKeyStart[slot] = (uint16_t)d.keyNames.size();
+        const size_t first = d.keyNames.size();
+        auto add = [&](uint16_t name) {
+            for (size_t k = first; k < d.keyNames.size(); ++k)
+                if (d.keyNames[k] == name) return;
+            d.keyNames.push_back(name);
+        };
+        for (const SkinData& s : d.skins) {
+            if (slot < s.perSlot.size())
+                for (const SkinData::Entry& e : s.perSlot[slot]) add(e.name);
+            for (const SkinData::FacingEntry& e : s.facingEntries)
+                if (e.slot == slot) add(e.name);
+        }
+    }
+    d.slotKeyStart[d.slots.size()] = (uint16_t)d.keyNames.size();
+}
+
+// -- sockets ------------------------------------------------------------------
+
+void LoadSockets(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* arr = ArrayField(c, root, "sockets", "sockets");
+    if (!arr) return;
+    for (size_t i = 0; i < arr->size(); ++i) {
+        const Json& j = (*arr)[i];
+        std::string where = "sockets[" + std::to_string(i) + "]";
+        if (!j.is_object()) { c.Error(where + " must be an object"); continue; }
+        SocketData s;
+        s.name = Str(c, j, "name", where);
+        if (s.name.empty()) { c.Error(where + ": missing 'name'"); continue; }
+        where = "socket '" + s.name + "'";
+        if (d.FindSocket(s.name) >= 0) { c.Error(where + ": duplicate name"); continue; }
+        const std::string bone = Str(c, j, "bone", where);
+        const int b = d.FindBone(bone);
+        if (b < 0) { c.Error(where + ": unknown bone '" + bone + "'"); continue; }
+        s.bone     = (uint16_t)b;
+        s.x        = Num(c, j, "x", 0.f, where);
+        s.y        = Num(c, j, "y", 0.f, where);
+        s.rotation = Num(c, j, "rotation", 0.f, where);
+        d.sockets.push_back(std::move(s));
+    }
 }
 
 // ── events ───────────────────────────────────────────────────────────────────
@@ -632,6 +741,268 @@ void LoadAnimations(Ctx& c, const Json& root, SkeletonData& d) {
     }
 }
 
+// -- controllers ----------------------------------------------------------------
+
+bool ParseMode(const std::string& s, AnimPlayMode& out) {
+    if (s.empty() || s == "loop") { out = AnimPlayMode::Loop; return true; }
+    if (s == "once")              { out = AnimPlayMode::Once; return true; }
+    if (s == "hold")              { out = AnimPlayMode::Hold; return true; }
+    return false;
+}
+
+bool ParseParamType(const std::string& s, AnimParamType& out) {
+    if (s.empty() || s == "float") { out = AnimParamType::Float;   return true; }
+    if (s == "int")                { out = AnimParamType::Int;     return true; }
+    if (s == "bool")               { out = AnimParamType::Bool;    return true; }
+    if (s == "trigger")            { out = AnimParamType::Trigger; return true; }
+    return false;
+}
+
+bool ParseCompare(const std::string& s, AnimCompare& out) {
+    if (s == ">")  { out = AnimCompare::Greater;      return true; }
+    if (s == ">=") { out = AnimCompare::GreaterEqual; return true; }
+    if (s == "<")  { out = AnimCompare::Less;         return true; }
+    if (s == "<=") { out = AnimCompare::LessEqual;    return true; }
+    if (s == "==") { out = AnimCompare::Equal;        return true; }
+    if (s == "!=") { out = AnimCompare::NotEqual;     return true; }
+    return false;
+}
+
+const char* TypeName(AnimParamType t) {
+    switch (t) {
+        case AnimParamType::Float:   return "float";
+        case AnimParamType::Int:     return "int";
+        case AnimParamType::Bool:    return "bool";
+        case AnimParamType::Trigger: return "trigger";
+    }
+    return "?";
+}
+
+// One condition: {"param": "speed", "op": ">", "value": 0.1}; {"param": "grounded"} = bool true
+// / trigger set; bool: "op" "==" / "!=" with a true / false value; trigger: no op.
+bool LoadCondition(Ctx& c, const Json& j, const std::string& where, const AnimControllerData& ctrl,
+                   AnimCondition& out) {
+    if (!j.is_object()) { c.Error(where + " must be an object {\"param\", \"op\", \"value\"}"); return false; }
+    const std::string name = Str(c, j, "param", where);
+    const int p = ctrl.FindParam(name);
+    if (p < 0) { c.Error(where + ": unknown param '" + name + "'"); return false; }
+    out.param = (uint8_t)p;
+    const AnimParamType type = ctrl.params[(size_t)p].type;
+    const std::string op = Str(c, j, "op", where);
+    auto vit = j.find("value");
+    const bool hasValue = vit != j.end() && !vit->is_null();
+
+    if (type == AnimParamType::Trigger) {
+        if (!op.empty() || hasValue) {
+            c.Error(where + ": trigger '" + name + "' takes no 'op' / 'value' (it is set or not)");
+            return false;
+        }
+        out.op = AnimCompare::IsSet;
+        return true;
+    }
+    if (type == AnimParamType::Bool) {
+        if (op.empty() && !hasValue) { out.op = AnimCompare::IsSet; return true; }
+        if (op != "==" && op != "!=") {
+            c.Error(where + ": bool '" + name + "' compares with \"==\" or \"!=\" only");
+            return false;
+        }
+        if (!hasValue || !vit->is_boolean()) {
+            c.Error(where + ": bool '" + name + "' needs 'value': true or false");
+            return false;
+        }
+        ParseCompare(op, out.op);
+        out.value = vit->get<bool>() ? 1.f : 0.f;
+        return true;
+    }
+    if (!ParseCompare(op, out.op)) {
+        c.Error(where + ": " + std::string(TypeName(type)) + " '" + name
+                + "' needs 'op' (>, >=, <, <=, ==, !=), got '" + op + "'");
+        return false;
+    }
+    if (!hasValue || !vit->is_number()) {
+        c.Error(where + ": '" + name + "' needs a number 'value'");
+        return false;
+    }
+    out.value = vit->get<float>();
+    if (type == AnimParamType::Int && out.value != std::floor(out.value))
+        c.Warn(where + ": int '" + name + "' compared with a fraction");
+    return true;
+}
+
+void LoadController(Ctx& c, const std::string& name, const Json& j, SkeletonData& d) {
+    const std::string where = "controller '" + name + "'";
+    if (!j.is_object()) { c.Error(where + " must be an object"); return; }
+    AnimControllerData ctrl;
+    ctrl.name = name;
+    const size_t errorsBefore = c.out.errors.size();
+
+    // params
+    if (const Json* params = ObjectField(c, j, "params", where)) {
+        if (params->size() > (size_t)AnimControllerData::kMaxParams) {
+            c.Error(where + ": " + std::to_string(params->size()) + " params, at most "
+                    + std::to_string(AnimControllerData::kMaxParams));
+            return;
+        }
+        for (auto it = params->begin(); it != params->end(); ++it) {
+            const std::string pw = where + " param '" + it.key() + "'";
+            AnimParamData p;
+            p.name = it.key();
+            const Json empty = Json::object();
+            const Json& pj = it->is_null() ? empty : *it;
+            if (!pj.is_object()) { c.Error(pw + " must be an object {\"type\", \"default\"}"); continue; }
+            const std::string type = Str(c, pj, "type", pw);
+            if (!ParseParamType(type, p.type)) {
+                c.Error(pw + ": unknown type '" + type + "' (float, int, bool, trigger)");
+                continue;
+            }
+            auto def = pj.find("default");
+            if (def != pj.end() && !def->is_null()) {
+                if (p.type == AnimParamType::Bool) {
+                    if (!def->is_boolean()) c.Error(pw + ": 'default' must be true or false");
+                    else p.defaultValue = def->get<bool>() ? 1.f : 0.f;
+                } else if (p.type == AnimParamType::Trigger) {
+                    c.Error(pw + ": a trigger has no 'default'");
+                } else if (!def->is_number()) {
+                    c.Error(pw + ": 'default' must be a number");
+                } else {
+                    p.defaultValue = def->get<float>();
+                    if (p.type == AnimParamType::Int) p.defaultValue = std::round(p.defaultValue);
+                }
+            }
+            ctrl.params.push_back(std::move(p));
+        }
+    }
+
+    auto paramOf = [&](const std::string& field, const Json& o, const std::string& w,
+                       std::initializer_list<AnimParamType> allowed) -> int {
+        const std::string n = Str(c, o, field.c_str(), w);
+        if (n.empty()) return -1;
+        const int p = ctrl.FindParam(n);
+        if (p < 0) { c.Error(w + ": unknown param '" + n + "' in '" + field + "'"); return -1; }
+        bool ok = false;
+        for (AnimParamType t : allowed) ok = ok || ctrl.params[(size_t)p].type == t;
+        if (!ok) {
+            c.Error(w + ": '" + field + "' param '" + n + "' has the wrong type ("
+                    + TypeName(ctrl.params[(size_t)p].type) + ")");
+            return -1;
+        }
+        return p;
+    };
+
+    // states
+    const Json* states = ObjectField(c, j, "states", where);
+    if (!states || states->empty()) { c.Error(where + ": no 'states'"); return; }
+    for (auto it = states->begin(); it != states->end(); ++it) {
+        const std::string sw = where + " state '" + it.key() + "'";
+        if (!it->is_object()) { c.Error(sw + " must be an object"); continue; }
+        AnimStateData st;
+        st.name = it.key();
+        const std::string anim = Str(c, *it, "animation", sw);
+        st.animation = (int16_t)d.FindAnimation(anim);
+        if (st.animation < 0) { c.Error(sw + ": unknown animation '" + anim + "'"); continue; }
+        st.speed = Num(c, *it, "speed", 1.f, sw);
+        if (st.speed < 0.f) c.Error(sw + ": 'speed' must be >= 0");
+        st.speedParam = (int16_t)paramOf("speedParam", *it, sw, { AnimParamType::Float, AnimParamType::Int });
+        const std::string mode = Str(c, *it, "mode", sw);
+        if (!ParseMode(mode, st.mode)) c.Error(sw + ": unknown mode '" + mode + "' (loop, once, hold)");
+        if (auto in = it->find("interrupt"); in != it->end() && !in->is_null()) {
+            if (in->is_number()) {
+                st.interrupt     = AnimInterrupt::AfterTime;
+                st.interruptTime = in->get<float>();
+                if (st.interruptTime < 0.f) c.Error(sw + ": 'interrupt' time must be >= 0");
+            } else if (in->is_string() && in->get<std::string>() == "always") {
+                st.interrupt = AnimInterrupt::Always;
+            } else if (in->is_string() && in->get<std::string>() == "never") {
+                st.interrupt = AnimInterrupt::Never;
+            } else {
+                c.Error(sw + ": 'interrupt' must be \"always\", \"never\" or a normalised time");
+            }
+        }
+        ctrl.states.push_back(std::move(st));
+    }
+    if (c.out.errors.size() != errorsBefore) return;
+
+    const std::string start = Str(c, j, "start", where);
+    if (start.empty()) { c.Error(where + ": missing 'start' state"); return; }
+    ctrl.start = (int16_t)ctrl.FindState(start);
+    if (ctrl.start < 0) { c.Error(where + ": unknown start state '" + start + "'"); return; }
+    ctrl.facingParam = (int16_t)paramOf("facingParam", j, where, { AnimParamType::Int });
+    if (ctrl.facingParam >= 0 && d.facings.empty())
+        c.Warn(where + ": 'facingParam' set but the skeleton declares no \"facings\"");
+
+    // transitions
+    if (const Json* trs = ArrayField(c, j, "transitions", where)) {
+        for (size_t i = 0; i < trs->size(); ++i) {
+            const Json& t = (*trs)[i];
+            const std::string tw = where + " transitions[" + std::to_string(i) + "]";
+            if (!t.is_object()) { c.Error(tw + " must be an object"); continue; }
+            AnimTransitionData tr;
+            const std::string from = Str(c, t, "from", tw), to = Str(c, t, "to", tw);
+            if (from.empty()) { c.Error(tw + ": missing 'from' (a state or \"any\")"); continue; }
+            if (from == "any") {
+                tr.from = -1;
+            } else {
+                tr.from = (int16_t)ctrl.FindState(from);
+                if (tr.from < 0) { c.Error(tw + ": unknown state '" + from + "' in 'from'"); continue; }
+            }
+            tr.to = (int16_t)ctrl.FindState(to);
+            if (tr.to < 0) { c.Error(tw + ": unknown state '" + to + "' in 'to'"); continue; }
+            tr.exitTime = Num(c, t, "exitTime", -1.f, tw);
+            if (t.contains("exitTime") && tr.exitTime < 0.f) { c.Error(tw + ": 'exitTime' must be >= 0"); continue; }
+            tr.mix      = Num(c, t, "mix", 0.f, tw);
+            if (tr.mix < 0.f) { c.Error(tw + ": 'mix' must be >= 0"); continue; }
+            tr.priority = (int)Num(c, t, "priority", 0.f, tw);
+            tr.force    = Bool(c, t, "force", false, tw);
+            tr.toSelf   = Bool(c, t, "toSelf", false, tw);
+            if (tr.toSelf && tr.from >= 0) c.Warn(tw + ": 'toSelf' only matters for \"any\" transitions");
+            tr.firstCondition = (uint16_t)ctrl.conditions.size();
+            bool ok = true;
+            if (const Json* when = ArrayField(c, t, "when", tw)) {
+                for (size_t k = 0; k < when->size() && ok; ++k) {
+                    AnimCondition cond;
+                    ok = LoadCondition(c, (*when)[k], tw + " when[" + std::to_string(k) + "]", ctrl, cond);
+                    if (!ok) break;
+                    if (ctrl.params[cond.param].type == AnimParamType::Trigger) tr.triggerMask |= 1u << cond.param;
+                    ctrl.conditions.push_back(cond);
+                }
+            }
+            if (!ok) { ctrl.conditions.resize(tr.firstCondition); continue; }
+            tr.conditionCount = (uint16_t)(ctrl.conditions.size() - tr.firstCondition);
+            if (tr.conditionCount == 0 && tr.exitTime < 0.f)
+                c.Warn(tw + ": no conditions and no 'exitTime' - it fires on the first frame");
+            ctrl.transitions.push_back(tr);
+        }
+    }
+    if (c.out.errors.size() != errorsBefore) return;
+
+    // Candidate lists per state, in evaluation order: priority (high first), any-state before
+    // the state's own, file order.
+    std::vector<uint16_t> order(ctrl.transitions.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = (uint16_t)i;
+    std::stable_sort(order.begin(), order.end(), [&](uint16_t a, uint16_t b) {
+        const AnimTransitionData& x = ctrl.transitions[a];
+        const AnimTransitionData& y = ctrl.transitions[b];
+        if (x.priority != y.priority) return x.priority > y.priority;
+        return (x.from < 0) > (y.from < 0);
+    });
+    ctrl.candidateStart.assign(ctrl.states.size() + 1, 0);
+    for (size_t st = 0; st < ctrl.states.size(); ++st) {
+        ctrl.candidateStart[st] = (uint16_t)ctrl.candidates.size();
+        for (uint16_t ti : order) {
+            const int f = ctrl.transitions[ti].from;
+            if (f < 0 || f == (int)st) ctrl.candidates.push_back(ti);
+        }
+    }
+    ctrl.candidateStart[ctrl.states.size()] = (uint16_t)ctrl.candidates.size();
+    d.controllers.push_back(std::move(ctrl));
+}
+
+void LoadControllers(Ctx& c, const Json& root, SkeletonData& d) {
+    const Json* obj = ObjectField(c, root, "controllers", "controllers");
+    if (!obj) return;
+    for (auto it = obj->begin(); it != obj->end(); ++it) LoadController(c, it.key(), *it, d);
+}
+
 } // namespace
 
 SkeletonLoadResult LoadSkeletonJson(const nlohmann::json& root, const std::string& assetId,
@@ -651,14 +1022,19 @@ SkeletonLoadResult LoadSkeletonJson(const nlohmann::json& root, const std::strin
 
     std::vector<std::string> setupNames;
     LoadSlots(c, root, *data, setupNames);
+    LoadFacings(c, root, *data);
     LoadSkins(c, root, *data, textures);
+    LoadSkinSets(c, root, *data);
     for (size_t i = 0; i < data->slots.size(); ++i) {
         const int n = data->slots[i].attachment;
         if (n >= 0 && !SlotHasAttachment(*data, (int)i, n))
             c.Error("slot '" + data->slots[i].name + "': unknown attachment '" + setupNames[i] + "'");
     }
+    LoadSockets(c, root, *data);
     LoadEvents(c, root, *data);
     LoadAnimations(c, root, *data);
+    LoadControllers(c, root, *data);
+    BuildAttachmentKeys(*data);
 
     if (res.errors.empty()) res.data = std::move(data);
     return res;

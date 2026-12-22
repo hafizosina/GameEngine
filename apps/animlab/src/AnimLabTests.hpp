@@ -15,5 +15,7 @@ void BuildAnimLabSelfTest(LabScript& L);
 // One factory per test (tests/*.cpp).
 std::unique_ptr<LabTest> MakeRigLabTest();
 std::unique_ptr<LabTest> MakeEffectsLabTest();
+std::unique_ptr<LabTest> MakeControllerLabTest();
+std::unique_ptr<LabTest> MakeHorseLabTest();
 
 } // namespace Zhenzhu

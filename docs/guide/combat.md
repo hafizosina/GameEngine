@@ -75,6 +75,10 @@ knock-back distance ≈ `knockback / mass / linearDamping` (minus what the stun 
      `SensorOverlap` (a sensor body); set `alwaysActive` or call `Activate(window)`;
    - *a swing*: add a `MeleeArc` (or write a new area component + a branch in `HitboxSystem` for a
      box / ray / circle cast — all engine queries) and call `StartSwing` from input or AI;
+   - *from the animation* (skeletal characters): put `hit` (float = window s) and `hit_off` event keys
+     on the attack animation and give the entity `AnimHooks` (`BindAnimHooks`): `AnimHookSystem`
+     calls `Activate` on the key, so the window matches the swing frames
+     ([animation.md](animation.md#events--gameplay-game-hooks));
    - *a projectile*: spawn a body on the attacker team's layer (`playerAttack` / `enemyAttack`) with
      a `Hitbox`, `knockDir` = its direction, `Projectile` + `PhysicsContacts` to be used up on contact,
      `TimerComponent` for its lifetime. Fast ones: `RigidBody2D::bullet = true` and a solid shape
@@ -127,7 +131,8 @@ and hands its offset to `Camera2D::SetShakeOffset` each frame.
 
 ## Not done yet
 
-- Animation hooks (`hitbox_on` / `hitbox_off` frame events, bone-following hitboxes) and a `hurt`
-  trigger to the animator — animation stage 5.
+- Bone-following hitboxes (the `hit` / `hit_off` animation hooks exist, stage 5, but the hitbox
+  area does not move with a socket yet); no demo character is skeletal, so nothing sets the
+  controller's `hurt` trigger from `CombatSystem` yet.
 - Enemy projectiles (`enemyAttack` layer exists, nothing uses it), line-of-sight checks, dashes.
 - Death effects (fade / pop on death), hit sparks (particles), damage numbers.

@@ -5,6 +5,8 @@
 #include "ecs/systems/PhysicsStepSystem.hpp"
 #include "ecs/systems/TimerSystem.hpp"
 #include "ai/Awareness.hpp"
+#include "anim/SkeletonSystems.hpp"
+#include "animation/AnimHooks.hpp"
 #include "combat/CombatSystem.hpp"
 #include "combat/HitboxSystem.hpp"
 #include "movement/ControlSystem.hpp"
@@ -29,6 +31,19 @@ inline void AddGameplaySystems(World& world, const CombatFeedback& feedback = {}
     world.Add<TimerSystem>          (Phase::FixedGameplay);   // bullet lifetimes
     world.Add<ProjectileSystem>     (Phase::FixedLate);       // pellets used up on contact
     world.Add<EffectsSystem>        (Phase::FrameEffects);    // per frame, real dt: flash, blink, shake
+}
+
+// Skeletal characters, per frame (FrameAnimation, in this order): the controller picks track 0's
+// animation from its params → sample + fire events → world pass (procedural layer, IK) → events
+// become gameplay (hitbox windows, footsteps, spawns; AnimHooks) → sockets carry followers.
+// `playSound` = PlaySoundById in a scene, null in headless tests. Render: SkeletonRenderSystem.
+inline void AddAnimationSystems(World& world, AnimHookSystem::PlaySoundFn playSound = {})
+{
+    world.Add<AnimControllerSystem>(Phase::FrameAnimation);
+    world.Add<SkeletonAnimSystem>  (Phase::FrameAnimation);
+    world.Add<SkeletonWorldSystem> (Phase::FrameAnimation);
+    world.Add<AnimHookSystem>      (Phase::FrameAnimation, std::move(playSound));
+    world.Add<SocketFollowSystem>  (Phase::FrameAnimation);
 }
 
 } // namespace Zhenzhu

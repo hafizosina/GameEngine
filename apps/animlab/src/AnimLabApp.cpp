@@ -19,6 +19,8 @@ std::vector<std::unique_ptr<LabTest>> MakeAnimLabTests() {
     std::vector<std::unique_ptr<LabTest>> t;
     t.push_back(MakeRigLabTest());
     t.push_back(MakeEffectsLabTest());
+    t.push_back(MakeControllerLabTest());
+    t.push_back(MakeHorseLabTest());
     return t;
 }
 
@@ -168,6 +170,151 @@ void BuildAnimLabSelfTest(LabScript& L) {
     at([&L] { L.Expect("...and the stage is back at rest", "shake offset", "0.0, 0.0"); });
     shot("fx_rest");
 
+
+    // 3. Controller & Skins (stage 5): the figure is driven only through controller params.
+    //    Real frame time: the waits are generous (walk pass 0.5 s, attack 0.4 s, hurt 0.3 s).
+    go(2);
+    at([&L] { L.Expect("knight rig loads", "skeleton",
+                       "5 bones, 6 slots, 4 animations, 1 controller, 3 facings, 1 socket"); });
+    at([&L] { L.Expect("starts in idle", "state", "idle"); });
+    at([&L] { L.Expect("sword sits on the grip socket", "sword on grip (units)", "0.000"); });
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("speed param moves idle -> walk", "state", "walk"); });
+    wait(70);
+    at([&L] { const int n = std::atoi(L.StatOf("footsteps").c_str());
+              L.ExpectTrue("walk fires footstep events", n >= 2, "footsteps = " + std::to_string(n)); });
+    at([&L] { L.Expect("sword follows while walking", "sword on grip (units)", "0.000"); });
+    shot("ctl_walk");
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("speed 0 goes back to idle", "state", "idle"); });
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    at([&L] { L.Expect("attack trigger enters attack", "state", "attack"); });
+    at([&L] { L.Expect("the transition's mix time is recorded", "last mix (s)", "0.05"); });
+    wait(45);
+    at([&L] { L.Expect("hit window opened once", "hit windows opened", "1"); });
+    at([&L] { L.Expect("hit window closed once", "hit windows closed", "1"); });
+    at([&L] { L.Expect("attack returns to idle at its end (exit time)", "state", "idle"); });
+    // interrupt "never": walking pressed mid-swing waits for the swing to end
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    at([&L] { L.Expect("walk does not interrupt an attack", "state", "attack"); });
+    wait(45);
+    at([&L] { L.Expect("walk starts after the swing", "state", "walk"); });
+    at([&L] { L.Expect("attack counted twice", "attacks", "2"); });
+    down(0, "ctl_walk"); wait(1); up(0, "ctl_walk"); wait(3);
+    // force + priority: hurt cuts an attack
+    down(0, "ctl_attack"); wait(1); up(0, "ctl_attack"); wait(3);
+    down(0, "ctl_hurt"); wait(1); up(0, "ctl_hurt"); wait(3);
+    at([&L] { L.Expect("hurt (force) cuts the attack", "state", "hurt"); });
+    at([&L] { L.Expect("...coming from attack", "previous", "attack"); });
+    shot("ctl_hurt");
+    wait(40);
+    at([&L] { L.Expect("hurt returns to idle", "state", "idle"); });
+    // facing skins through the controller's facing param
+    at([&L] { L.Expect("side head by default", "head draws", "head_side"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("front facing swaps the head", "head draws", "head_front"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("back facing shows the hair", "head draws", "head_back"); });
+    shot("ctl_back");
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("left = side head", "head draws", "head_side"); });
+    at([&L] { L.Expect("left is mirrored", "mirrored", "yes"); });
+    at([&L] { L.Expect("sword flips with the mirror", "sword flipped", "yes"); });
+    at([&L] { L.Expect("sword stays on the grip mirrored", "sword on grip (units)", "0.000"); });
+    down(0, "ctl_facing"); wait(1); up(0, "ctl_facing"); wait(3);
+    at([&L] { L.Expect("back to side, not mirrored", "mirrored", "no"); });
+    // outfits: one skin, then a skin set (red + hat)
+    at([&L] { L.Expect("plain outfit: blue body", "body draws", "body_blue"); });
+    at([&L] { L.Expect("plain outfit: no hat", "hat drawn", "no"); });
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("red skin swaps the body", "body draws", "body_red"); });
+    at([&L] { L.Expect("red skin has no hat", "hat drawn", "no"); });
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("knight set keeps the red body", "body draws", "body_red"); });
+    at([&L] { L.Expect("knight set adds the hat", "hat drawn", "yes"); });
+    shot("ctl_knight");
+    down(0, "ctl_outfit"); wait(1); up(0, "ctl_outfit"); wait(3);
+    at([&L] { L.Expect("plain again", "body draws", "body_blue"); });
+    at([&L] { L.Expect("hat removed", "hat drawn", "no"); });
+
+    // 4. Horse: gaits, a clean jump, and a bad landing (stumble, struggle, fall, down, get up).
+    //    Real frame time: jump crouch 0.15 s, ~0.65 s airborne, land 0.4 s, stumble 0.55 s,
+    //    struggle 1.3 s, fall 0.7 s, get up 1.2 s; the waits leave margin either side.
+    auto press = [&L](const char* node) { L.Down(0, node, {}); L.Wait(1); L.Up(0, node, {}); L.Wait(3); };
+    auto endsWith = [&L](const char* what, const char* tail) {
+        L.At([&L, what, tail] {
+            const std::string t = L.StatOf("last states");
+            const std::string want = tail;
+            L.ExpectTrue(what, t.size() >= want.size() && t.compare(t.size() - want.size(), want.size(), want) == 0,
+                         "last states = " + t);
+        });
+    };
+    go(3);
+    at([&L] { L.Expect("horse rig loads", "skeleton", "13 bones, 12 slots, 11 animations, 1 controller"); });
+    at([&L] { L.Expect("stands in idle", "state", "idle"); });
+    at([&L] { L.Expect("all four hooves on the ground standing", "hooves on ground", "4"); });
+    shot("horse_idle");
+    press("horse_walk");
+    at([&L] { L.Expect("speed 1 -> walk", "state", "walk"); });
+    wait(130);
+    at([&L] { const int n = std::atoi(L.StatOf("hoofbeats").c_str());
+              L.ExpectTrue("about four hoofbeats a cycle", n >= 6, "hoofbeats = " + std::to_string(n)); });
+    at([&L] { L.Expect("walk order LH LF RH RF, never broken", "order breaks", "0"); });
+    at([&L] { L.Expect("hoofbeat carries its sound", "hoof sound", "sfx.hoof"); });
+    at([&L] { const int pct = std::atoi(L.StatOf("walk: frames with 2+ hooves down (%)").c_str());
+              L.ExpectTrue("walking, two or more hooves always down", pct >= 95, std::to_string(pct) + " %"); });
+    shot("horse_walk");
+    press("horse_run");
+    at([&L] { L.Expect("speed 2.5 -> run", "state", "run"); });
+    wait(80);
+    at([&L] { L.Expect("gallop order LH RH LF RF, never broken", "order breaks", "0"); });
+    at([&L] { const int pct = std::atoi(L.StatOf("run: frames with all hooves up (%)").c_str());
+              L.ExpectTrue("the gallop has a moment of suspension", pct >= 10, std::to_string(pct) + " %"); });
+    at([&L] { L.Expect("running covers the gallop's ground", "ground speed (units/s)", "290.9"); });
+    shot("horse_run");
+    // a clean jump from the gallop
+    press("horse_jump");
+    at([&L] { L.Expect("jump trigger -> jump (crouch)", "state", "jump"); });
+    wait(18);
+    at([&L] { L.Expect("the takeoff event launched it", "takeoffs", "1"); });
+    shot("horse_jump");
+    wait(100);
+    endsWith("jump > air > land > back to the gallop", "jump > air > land > run");
+    at([&L] { L.Expect("landed once", "landings", "1"); });
+    at([&L] { const float h = (float)std::atof(L.StatOf("highest jump (units)").c_str());
+              L.ExpectTrue("cleared a real height", h >= 40.f, "highest = " + L.StatOf("highest jump (units)")); });
+    press("horse_stop");
+    at([&L] { L.Expect("speed 0 -> idle", "state", "idle"); });
+    // the bad landing
+    press("horse_badjump");
+    wait(36);
+    at([&L] { L.Expect("airborne after the bad jump", "state", "air"); });
+    shot("horse_air");
+    wait(55);
+    at([&L] { L.Expect("the landing fails: struggling", "state", "struggle"); });
+    endsWith("...after a stumble", "air > stumble > struggle");
+    shot("horse_struggle");
+    wait(125);
+    at([&L] { L.Expect("loses it and goes down", "state", "down"); });
+    endsWith("stumble > struggle > fall > down", "stumble > struggle > fall > down");
+    at([&L] { L.Expect("the fall hits the ground once", "falls", "1"); });
+    at([&L] { L.Expect("the ground stops moving", "ground speed (units/s)", "0.0"); });
+    shot("horse_down");
+    press("horse_jump");
+    at([&L] { L.Expect("no jumping while down", "state", "down"); });
+    press("horse_getup");
+    at([&L] { L.Expect("Get up -> getup", "state", "getup"); });
+    wait(30);
+    shot("horse_getup");
+    wait(55);
+    endsWith("gets up and stands", "down > getup > idle");
+    at([&L] { const float d = (float)std::atof(L.StatOf("deepest hoof below ground (units)").c_str());
+              L.ExpectTrue("no hoof ever sank into the ground", d <= 1.f,
+                           "deepest = " + L.StatOf("deepest hoof below ground (units)")); });
+    press("horse_bones");
+    at([&L] { L.Expect("Bones toggles the overlay", "bones overlay", "on"); });
+    shot("horse_bones");
 }
 
 } // namespace Zhenzhu

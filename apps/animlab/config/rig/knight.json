@@ -1,0 +1,165 @@
+{
+  "skeleton": {
+    "version": 1,
+    "note": "Controller Lab figure: controller (idle / walk / attack / hurt), facing skins (side / front / back), outfit + hat skins, a grip socket. Engine space: y down, degrees clockwise."
+  },
+  "bones": [
+    {"name": "root"},
+    {"name": "body", "parent": "root", "y": -36},
+    {"name": "head", "parent": "body", "y": -32},
+    {"name": "arm", "parent": "body", "x": 4, "y": -10, "rotation": 60, "length": 22},
+    {"name": "hand", "parent": "arm", "x": 22}
+  ],
+  "slots": [
+    {"name": "legs", "bone": "root", "attachment": "legs"},
+    {"name": "body", "bone": "body", "attachment": "body"},
+    {"name": "head", "bone": "head", "attachment": "head"},
+    {"name": "hat", "bone": "head", "attachment": "hat"},
+    {"name": "arm", "bone": "arm", "attachment": "arm"},
+    {"name": "hand", "bone": "hand", "attachment": "hand"}
+  ],
+  "facings": ["side", "front", "back"],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "legs": {
+          "legs": {"texture": "tex.knight.parts", "src": [201, 3, 80, 120], "y": -15, "part": "legs", "width": 20, "height": 30}
+        },
+        "body": {
+          "body": {"texture": "tex.knight.parts", "src": [3, 3, 96, 160], "part": "body_blue", "width": 24, "height": 40}
+        },
+        "head": {
+          "head": {"texture": "tex.knight.parts", "src": [284, 3, 112, 112], "part": "head_side", "width": 28, "height": 28}
+        },
+        "arm": {
+          "arm": {"texture": "tex.knight.parts", "src": [150, 281, 96, 32], "x": 11, "part": "arm", "width": 24, "height": 8}
+        },
+        "hand": {
+          "hand": {"texture": "tex.knight.parts", "src": [364, 166, 40, 40], "x": 2, "part": "hand", "width": 10, "height": 10}
+        }
+      },
+      "facings": {
+        "front": {
+          "head": {
+            "head": {"texture": "tex.knight.parts", "src": [3, 166, 112, 112], "part": "head_front", "width": 28, "height": 28}
+          }
+        },
+        "back": {
+          "head": {
+            "head": {"texture": "tex.knight.parts", "src": [118, 166, 112, 112], "part": "head_back", "width": 28, "height": 28}
+          }
+        }
+      }
+    },
+    {
+      "name": "red",
+      "attachments": {
+        "body": {
+          "body": {"texture": "tex.knight.parts", "src": [102, 3, 96, 160], "part": "body_red", "width": 24, "height": 40}
+        }
+      }
+    },
+    {
+      "name": "hat",
+      "attachments": {
+        "hat": {
+          "hat": {
+            "texture": "tex.knight.parts",
+            "src": [233, 166, 128, 64],
+            "y": -14,
+            "part": "hat",
+            "width": 32,
+            "height": 16
+          }
+        }
+      }
+    }
+  ],
+  "skinSets": {"knight": ["red", "hat"]},
+  "sockets": [{"name": "grip", "bone": "hand", "x": 3}],
+  "events": {"footstep": {"string": "sfx.step"}, "hit": {"float": 0.1}, "hit_off": {}},
+  "animations": {
+    "idle": {
+      "duration": 1,
+      "bones": {
+        "body": {
+          "translate": [
+            {"time": 0, "x": 0, "y": 0, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.5, "x": 0, "y": -2, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 1, "x": 0, "y": 0}
+          ]
+        }
+      }
+    },
+    "walk": {
+      "duration": 0.5,
+      "bones": {
+        "body": {
+          "translate": [
+            {"time": 0, "x": 0, "y": 0},
+            {"time": 0.125, "x": 0, "y": -3},
+            {"time": 0.25, "x": 0, "y": 0},
+            {"time": 0.375, "x": 0, "y": -3},
+            {"time": 0.5, "x": 0, "y": 0}
+          ]
+        },
+        "arm": {
+          "rotate": [
+            {"time": 0, "value": 25, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.25, "value": -25, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.5, "value": 25}
+          ]
+        }
+      },
+      "events": [{"time": 0, "name": "footstep"}, {"time": 0.25, "name": "footstep"}]
+    },
+    "attack": {
+      "duration": 0.4,
+      "bones": {
+        "arm": {
+          "rotate": [
+            {"time": 0, "value": 0, "curve": [0.3, 0, 0.7, 1]},
+            {"time": 0.12, "value": -110, "curve": [0.5, 0, 0.9, 0.5]},
+            {"time": 0.22, "value": 50, "curve": [0.25, 0, 0.75, 1]},
+            {"time": 0.4, "value": 0}
+          ]
+        }
+      },
+      "events": [{"time": 0.12, "name": "hit"}, {"time": 0.22, "name": "hit_off"}]
+    },
+    "hurt": {
+      "duration": 0.3,
+      "bones": {
+        "root": {"scale": [{"time": 0, "x": 1.2, "y": 0.8, "curve": [0.25, 0, 0.75, 1]}, {"time": 0.3, "x": 1, "y": 1}]}
+      },
+      "slots": {"body": {"color": [{"time": 0, "color": "#ff8080"}, {"time": 0.3, "color": "#ffffff"}]}}
+    }
+  },
+  "controllers": {
+    "knight": {
+      "params": {
+        "speed": {"type": "float"},
+        "attack": {"type": "trigger"},
+        "hurt": {"type": "trigger"},
+        "facing": {"type": "int"}
+      },
+      "start": "idle",
+      "facingParam": "facing",
+      "states": {
+        "idle": {"animation": "idle"},
+        "walk": {"animation": "walk", "speedParam": "speed"},
+        "attack": {"animation": "attack", "mode": "hold", "interrupt": "never"},
+        "hurt": {"animation": "hurt", "mode": "hold", "interrupt": "never"}
+      },
+      "transitions": [
+        {"from": "idle", "to": "walk", "when": [{"param": "speed", "op": ">", "value": 0.1}]},
+        {"from": "walk", "to": "idle", "when": [{"param": "speed", "op": "<=", "value": 0.1}]},
+        {"from": "any", "to": "attack", "when": [{"param": "attack"}], "mix": 0.05},
+        {"from": "attack", "to": "idle", "exitTime": 1},
+        {"from": "any", "to": "hurt", "when": [{"param": "hurt"}], "priority": 10, "force": true, "toSelf": true},
+        {"from": "hurt", "to": "idle", "exitTime": 1}
+      ]
+    }
+  }
+}

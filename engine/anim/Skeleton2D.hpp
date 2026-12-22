@@ -1,6 +1,7 @@
 #pragma once
 #include "anim/Affine2.hpp"
 #include "anim/SkeletonData.hpp"
+#include "ecs/Entity.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -14,6 +15,8 @@ namespace Zhenzhu {
 //   AnimEvents  — events fired this frame, polled like Contacts (fixed buffer, no allocation)
 //   BoneOverrides   — procedural layer: per-bone scale / rotation on top of the animation
 //   SkeletonTargets — runtime IK targets (point + mix + bend per constraint)
+//   AnimController  — data-driven state machine choosing what track 0 plays (parameters in)
+//   SocketFollow    — makes another entity's Transform2D follow a socket (render-only)
 //
 // Spawn:  auto& sk = reg.Emplace<Skeleton2D>(e);  Skeletons::Init(sk, library.Get(id));
 //         auto& tr = reg.Emplace<AnimTracks>(e);  Skeletons::Play(tr, anim, AnimPlayMode::Loop);
@@ -34,23 +37,26 @@ struct SkeletonPose {
     std::vector<Affine2>       world;       // per bone: skeleton space (root of the entity = identity)
     std::vector<SlotPose>      slots;       // per slot
     std::vector<uint16_t>      drawOrder;   // slot indices, back to front
+    std::vector<int16_t>       attachments; // per (slot, name) key (SkeletonData::AttachmentKey):
+                                            // attachment index drawn, -1 = none. The combined
+                                            // skins + facing; rebuilt only when those change.
 };
 
 struct Skeleton2D {
+    static constexpr int kMaxSkins = SkinSetData::kMaxSkins;
+
     const SkeletonData* data = nullptr;     // SkeletonLibrary owns it; must outlive the entity
     SkeletonPose        pose;
-    int16_t             skin       = 0;     // index into data->skins (0 = default)
+    // Active skins on top of the default skin, back to front (outfit, then hat, ...): a later
+    // skin's attachment wins for the same (slot, name). Change through Skeletons::SetSkins /
+    // SetFacing, which rebuild pose.attachments (no allocation).
+    int16_t             skins[kMaxSkins] = { -1, -1, -1, -1 };
+    int8_t              skinCount  = 0;
+    int16_t             facing     = 0;     // index into data->facings (0 = default facing)
     Color4              tint       = { 255, 255, 255, 255 };
     int16_t             layer      = 0;     // same meaning as Sprite::layer
     float               sortOffset = 0.f;   // added to the root y for sorting (like Sprite)
     bool                visible    = true;
-};
-
-// What a track does at the end of its animation.
-enum class AnimPlayMode : uint8_t {
-    Loop,   // wraps to the start; events fire once per pass
-    Once,   // plays once, then the track empties (pose returns to setup)
-    Hold,   // plays once, then holds the last frame
 };
 
 struct AnimTrack {
@@ -68,6 +74,8 @@ struct AnimTracks {
     AnimTrack track[kMaxTracks];
 };
 
+// Payload: the key's int / float / string (string = e.g. a sound or effect asset ID). The defaults
+// come from the event declaration; a key may override each.
 struct AnimEvent {
     uint16_t    event      = 0;      // index into SkeletonData::events
     int16_t     animation  = -1;
@@ -211,6 +219,42 @@ struct SkeletonTargets {
             if (entries[i].constraint == constraint) { entries[i] = entries[--count]; return; }
     }
     void Clear() { count = 0; dropped = 0; }
+};
+
+// ── Animation controller ──────────────────────────────────────────────────────────────────────
+// A state machine from the skeleton JSON ("controllers") that owns track 0: each frame
+// AnimControllerSystem (FrameAnimation, before SkeletonAnimSystem) takes at most one transition
+// and sets the track's animation / speed. Game code only writes parameters, by index:
+//   const AnimControllerData* c = &rig->controllers[rig->FindController("hero")];
+//   m_SpeedParam = c->FindParam("speed");  m_JumpParam = c->FindParam("jump");   // once
+//   AnimControllers::Init(reg.Emplace<AnimController>(e), c, reg.Get<AnimTracks>(e));
+//   AnimControllers::SetFloat(reg.Get<AnimController>(e), m_SpeedParam, speed);  // every frame
+//   AnimControllers::SetTrigger(ctrl, m_JumpParam);                             // on the press
+// Without stage 2 (mixing) a transition cuts; `pendingMix` records the transition's mix time.
+struct AnimController {
+    static constexpr int kMaxParams = AnimControllerData::kMaxParams;
+
+    const AnimControllerData* data = nullptr;   // inside a SkeletonData: must outlive the entity
+    int16_t  state          = -1;     // current state index
+    int16_t  previous       = -1;     // state before the last transition
+    int16_t  lastTransition = -1;     // index into data->transitions
+    bool     changed        = false;  // a transition fired this frame
+    uint32_t changes        = 0;      // transitions so far
+    float    pendingMix     = 0.f;    // mix time of the last transition (stage 2 crossfade hook)
+    float    params[kMaxParams] = {};
+};
+
+// ── Sockets: a follower ───────────────────────────────────────────────────────────────────────
+// Makes this entity's Transform2D follow a socket of `target`'s skeleton every frame
+// (SocketFollowSystem, FrameAnimation after SkeletonWorldSystem). Render-only: it writes the
+// transform (and Interpolation, so it draws in step with the interpolated skeleton), never a
+// physics body. With `flipSprite` the follower's Sprite::flipY tracks a mirrored skeleton.
+struct SocketFollow {
+    Entity  target{};
+    int16_t socket         = -1;      // index into SkeletonData::sockets
+    float   rotationOffset = 0.f;     // degrees added to the socket's rotation
+    bool    followRotation = true;
+    bool    flipSprite     = true;
 };
 
 } // namespace Zhenzhu
