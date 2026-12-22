@@ -1,0 +1,72 @@
+diff --git a/src/platforms/rcore_android.c b/src/platforms/rcore_android.c
+index 5d6f7d5..a2bc093 100644
+--- a/src/platforms/rcore_android.c
++++ b/src/platforms/rcore_android.c
+@@ -112,14 +112,14 @@ void android_main(struct android_app *app)
+     // Request to end the native activity
+     ANativeActivity_finish(app->activity);
+ 
+-    // Android ALooper_pollAll() variables
++    // Android ALooper_pollOnce() variables
+     int pollResult = 0;
+     int pollEvents = 0;
+ 
+     // Waiting for application events before complete finishing
+     while (!app->destroyRequested)
+     {
+-        while ((pollResult = ALooper_pollAll(0, NULL, &pollEvents, (void **)&platform.source)) >= 0)
++        while ((pollResult = ALooper_pollOnce(0, NULL, &pollEvents, (void **)&platform.source)) >= 0)
+         {
+             if (platform.source != NULL) platform.source->process(app, platform.source);
+         }
+@@ -490,13 +490,13 @@ void PollInputEvents(void)
+         CORE.Input.Keyboard.keyRepeatInFrame[i] = 0;
+     }
+ 
+-    // Android ALooper_pollAll() variables
++    // Android ALooper_pollOnce() variables
+     int pollResult = 0;
+     int pollEvents = 0;
+ 
+     // Poll Events (registered events)
+     // NOTE: Activity is paused if not enabled (platform.appEnabled)
+-    while ((pollResult = ALooper_pollAll(platform.appEnabled? 0 : -1, NULL, &pollEvents, (void**)&platform.source)) >= 0)
++    while ((pollResult = ALooper_pollOnce(platform.appEnabled? 0 : -1, NULL, &pollEvents, (void**)&platform.source)) >= 0)
+     {
+         // Process this event
+         if (platform.source != NULL) platform.source->process(platform.app, platform.source);
+@@ -575,7 +575,7 @@ int InitPlatform(void)
+ 
+     TRACELOG(LOG_INFO, "PLATFORM: ANDROID: Initialized successfully");
+ 
+-    // Android ALooper_pollAll() variables
++    // Android ALooper_pollOnce() variables
+     int pollResult = 0;
+     int pollEvents = 0;
+ 
+@@ -583,7 +583,7 @@ int InitPlatform(void)
+     while (!CORE.Window.ready)
+     {
+         // Process events loop
+-        while ((pollResult = ALooper_pollAll(0, NULL, &pollEvents, (void**)&platform.source)) >= 0)
++        while ((pollResult = ALooper_pollOnce(0, NULL, &pollEvents, (void**)&platform.source)) >= 0)
+         {
+             // Process this event
+             if (platform.source != NULL) platform.source->process(platform.app, platform.source);
+diff --git a/src/raudio.c b/src/raudio.c
+index e38e51e..48cea3a 100644
+--- a/src/raudio.c
++++ b/src/raudio.c
+@@ -510,8 +510,11 @@ void CloseAudioDevice(void)
+ {
+     if (AUDIO.System.isReady)
+     {
+-        ma_mutex_uninit(&AUDIO.System.lock);
++        // Zhenzhu patch (fixed upstream in raylib 5.5): stop the device before destroying the
++        // mutex its data callback locks; the other order aborts on Android
++        // ("pthread_mutex_lock called on a destroyed mutex" in OnSendAudioDataToDevice).
+         ma_device_uninit(&AUDIO.System.device);
++        ma_mutex_uninit(&AUDIO.System.lock);
+         ma_context_uninit(&AUDIO.System.context);
+ 
+         AUDIO.System.isReady = false;

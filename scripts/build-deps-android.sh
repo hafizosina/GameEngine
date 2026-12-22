@@ -31,6 +31,13 @@ fi
 echo "=== Building raylib for Android arm64-v8a ==="
 
 RAYLIB_SRC="$ROOT/vendor/raylib"
+
+# Local raylib patches (vendor/ is not in this repo's git): ALooper_pollOnce on Android, and
+# CloseAudioDevice stopping the device before destroying its mutex. Applied once, idempotent.
+if git -C "$RAYLIB_SRC" apply --check "$SCRIPT_DIR/raylib-patches.diff" 2>/dev/null; then
+    git -C "$RAYLIB_SRC" apply "$SCRIPT_DIR/raylib-patches.diff"
+    echo "  raylib patches applied"
+fi
 RAYLIB_OUT="$ROOT/vendor/raylib/android/$ABI"
 mkdir -p "$RAYLIB_OUT"
 
