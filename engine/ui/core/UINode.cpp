@@ -207,6 +207,10 @@ void UINode::LayoutFlex(const Rect& c, const UIContext& ctx) {
             Item& it = items[i];
             Align al = (it.node->alignSelf != Align::Auto) ? it.node->alignSelf : layout.align;
             float cs = (al == Align::Stretch) ? lineCross : it.cross;
+            // Never wider than the container across (a 560-wide label in a 480-wide column gets
+            // 480 and wraps / shrinks there instead of running off screen). Unsized (0) or
+            // wrapping containers keep the child's own size.
+            if (!layout.wrap && crossLen > 0.f) cs = std::min(cs, crossLen);
             float co = 0.f;
             if (al == Align::Center) co = (lineCross - cs) * 0.5f;
             else if (al == Align::End) co = lineCross - cs;

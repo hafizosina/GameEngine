@@ -27,6 +27,7 @@ public:
     std::string dialogTitle;      // Android dialog title (defaults to placeholder)
     int         maxLength = 64;
     int         fontSize  = 0;    // 0 = theme normal
+    bool        haptic    = true; // buzz on press (theme touch.haptics)
     std::function<void(const std::string&)> onChange;
     std::function<void(const std::string&)> onSubmit;
 

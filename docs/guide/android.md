@@ -116,10 +116,26 @@ Found on the first real device (Samsung SM-A175F, Android 16, 2026-12-04):
 11. **16 KB page size warning (Android 15+/16).** The `.so` files are 16 KB-aligned already (NDK 30),
     but AGP 8.2 stores them uncompressed at 4 KB zip alignment. `useLegacyPackaging = true` in
     `build.gradle` until AGP is 8.5.1+.
+12. **No vibration on button taps (2026-12-14, Galaxy A17).** `View.performHapticFeedback` asks for a
+    predefined effect; a basic motor has none (`dumpsys vibrator_manager`: `supportedEffects = []`),
+    and every tap was logged `ignored_unsupported`. `ZhenzhuActivity.zzHaptic` now calls the
+    `Vibrator`: predefined click where supported, else a one-shot of 40 ms (tap) / 60 ms (heavy) / 30 ms (tick) — 25 ms was too short to feel, usage `TOUCH` so the
+    phone's touch-feedback setting still applies.
+    **Vibration is off by default**: a game turns it on with theme `touch.haptics: true` or
+    `AndroidBridge::SetHapticsEnabled(true)` (e.g. from its own settings screen).
+13. **Abort on exit in the audio thread (2026-12-14).** raylib 5.0's `CloseAudioDevice` destroyed the
+    mutex before stopping the device, so a last AAudio callback hit "pthread_mutex_lock called on a
+    destroyed mutex". Patched in `vendor/raylib/src/raudio.c` (upstream fixed in 5.5).
+
+**Local raylib patches.** `vendor/` is not in this repo's git, so the raylib edits (13 above, and
+`ALooper_pollAll` → `ALooper_pollOnce` in `rcore_android.c`) are kept in `scripts/raylib-patches.diff`;
+`build-deps-android.sh` applies it to a fresh checkout. Rebuild both libraries after changing it:
+`make -C vendor/raylib/src PLATFORM=PLATFORM_DESKTOP` and `bash scripts/build-deps-android.sh`.
 
 ### Still unproven
 Both apps now launch on a real phone; safe insets (camera cutout) and placeholder baking into internal
-storage work. Still to be confirmed by the UI Lab run: real multi-touch, share sheet / Downloads and the
+storage work. UI Lab device run (2026-12-14): all 16 screens rated Works by hand (multi-touch included),
+button vibration confirmed in the vibrator log. Still to be confirmed: share sheet / Downloads and the
 text dialog.
 
 ### Text input

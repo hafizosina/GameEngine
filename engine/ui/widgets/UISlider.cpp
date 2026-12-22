@@ -1,6 +1,7 @@
 #include "ui/widgets/UISlider.hpp"
 #include "ui/style/UITheme.hpp"
 #include "renderer/Renderer2D.hpp"
+#include "platform/AndroidBridge.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -36,6 +37,7 @@ void UISlider::SetFromPos(Vec2 p, const UIContext& ctx) {
 bool UISlider::OnPointerDown(const PointerEvent& e, const UIContext& ctx) {
     if (m_PointerId != kNoPointer) return false;
     m_PointerId = e.id;
+    if (haptic) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
     SetFromPos(e.pos, ctx);
     return true;
 }

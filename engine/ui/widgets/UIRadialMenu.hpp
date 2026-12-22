@@ -47,6 +47,7 @@ public:
     OpenAt      openAt        = OpenAt::Trigger;
     bool        clampToScreen = true;     // shift the menu so it stays on screen
     bool        dimBackground = true;
+    bool        haptic        = true;     // buzz when it opens, tick per option (theme touch.haptics)
 
     std::function<void(int)> onSelect;
     std::function<void()>    onCancel;

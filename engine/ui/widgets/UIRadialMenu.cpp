@@ -95,6 +95,7 @@ void UIRadialMenu::OnPointerCancel(const PointerEvent& e, const UIContext& ctx) 
 }
 
 void UIRadialMenu::Open(const UIContext& ctx) {
+    if (haptic) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
     m_Open      = true;
     m_Highlight = -1;
     m_Center    = (openAt == OpenAt::Finger) ? m_Finger : TriggerCenter();
@@ -128,7 +129,7 @@ void UIRadialMenu::Close() {
 void UIRadialMenu::SetHighlight(int idx, const UIContext& ctx) {
     if (idx == m_Highlight) return;
     m_Highlight = idx;
-    if (idx >= 0) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tick);
+    if (haptic && idx >= 0) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tick);
     if (onHighlight) ctx.Post([cb = onHighlight, idx] { cb(idx); });
 }
 

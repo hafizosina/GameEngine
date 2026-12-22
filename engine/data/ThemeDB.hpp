@@ -48,7 +48,7 @@ class ThemeDB
         touch.minSize       = Serializer::GetFloat(j, "touch.minSize", 64.0f);
         touch.slop          = Serializer::GetFloat(j, "touch.slop", 12.0f);
         touch.longPressTime = Serializer::GetFloat(j, "touch.longPressTime", 0.5f);
-        touch.haptics       = Serializer::GetBool(j, "touch.haptics", true);
+        touch.haptics       = Serializer::GetBool(j, "touch.haptics", false);
         // layout
         layout.referenceHeight = Serializer::GetFloat(j, "layout.referenceHeight", 720.0f);
         layout.fontBaseSize    = Serializer::GetInt(j, "typography.fontBaseSize", 64);

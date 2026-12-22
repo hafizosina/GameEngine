@@ -163,6 +163,66 @@ void UIButton::Update(const UIContext& ctx, float dt) {
     UINode::Update(ctx, dt);
 }
 
+// ── Label fitting ────────────────────────────────────────────────────────────
+
+namespace {
+constexpr float kLabelPadX = 8.f;    // each side
+constexpr float kLabelPadY = 4.f;
+constexpr float kMinScale  = 0.5f;   // shrink at most to half the font size
+constexpr float kMinFont   = 10.f;
+
+// Best break into two lines: the split whose wider half is narrowest.
+bool SplitTwo(const std::string& s, Font font, Renderer2D& r, float sz, std::string& a,
+              std::string& b, float& wider) {
+    wider = -1.f;
+    for (size_t i = s.find(' '); i != std::string::npos; i = s.find(' ', i + 1)) {
+        std::string l = s.substr(0, i), rgt = s.substr(i + 1);
+        if (l.empty() || rgt.empty()) continue;
+        float w = std::max(r.MeasureText(font, l, sz, 1.f).x, r.MeasureText(font, rgt, sz, 1.f).x);
+        if (wider < 0.f || w < wider) { wider = w; a = l; b = rgt; }
+    }
+    return wider >= 0.f;
+}
+
+// Cut whole UTF-8 characters off the end until text + "…" fits.
+std::string Ellipsize(std::string s, Font font, Renderer2D& r, float sz, float room) {
+    static const std::string kDots = "\xE2\x80\xA6";   // …
+    while (!s.empty() && r.MeasureText(font, s + kDots, sz, 1.f).x > room) {
+        s.pop_back();
+        while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back();
+        if (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0xC0) s.pop_back();
+    }
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    return s + kDots;
+}
+} // namespace
+
+const UIButton::LabelFit& UIButton::FitLabel(const UIContext& ctx, float base) {
+    const Rect& R = m_ScreenRect;
+    LabelFit&   f = m_Fit;
+    if (f.label == label && f.w == R.w && f.h == R.h && f.base == base) return f;
+    f = { label, R.w, R.h, base, base, { label } };
+
+    Renderer2D& r    = *ctx.renderer;
+    Font        font = ctx.theme->GetFont();
+    float roomW = R.w - 2.f * kLabelPadX;
+    float roomH = R.h - 2.f * kLabelPadY;
+    if (roomW <= 0.f || roomH <= 0.f) return f;
+    float floorSz = std::min(base, std::max(kMinFont, std::floor(base * kMinScale)));
+
+    for (float sz = base; sz >= floorSz; sz -= 1.f) {
+        if (r.MeasureText(font, label, sz, 1.f).x <= roomW) { f.size = sz; f.lines = { label }; return f; }
+        std::string a, b;
+        float wider;
+        if (sz * (2.f + kLineGap) <= roomH && SplitTwo(label, font, r, sz, a, b, wider) && wider <= roomW) {
+            f.size = sz; f.lines = { a, b }; return f;
+        }
+    }
+    f.size  = floorSz;
+    f.lines = { Ellipsize(label, font, r, floorSz, roomW) };
+    return f;
+}
+
 void UIButton::Render(const UIContext& ctx) {
     if (!visible) return;
     const UITheme* th = ctx.theme;
@@ -212,14 +272,21 @@ void UIButton::Render(const UIContext& ctx) {
     }
 
     if (!label.empty() && th && cooldownLeft <= 0.f) {   // cooling: the countdown replaces it
-        float  sz = (float)(fontSize > 0 ? fontSize : th->FontSizeNormal()) * s;
+        const LabelFit& f = FitLabel(ctx, (float)(fontSize > 0 ? fontSize : th->FontSizeNormal()));
+        float  sz = f.size * s;
         Color4 tc = textColor.a ? textColor : th->TextPrimary();
         if (!enabled) tc.a = 120;
-        // Longer text (other languages): shrink to the button width, at most to 60 %.
-        float room = draw.w - 16.f;
-        float w    = ctx.renderer->MeasureText(th->GetFont(), label, sz, 1.f).x;
-        if (w > room && room > 0.f) sz = std::max(sz * 0.6f, std::floor(sz * room / w));
-        ctx.renderer->DrawTextAligned(th->GetFont(), label, draw, sz, 1.f, tc);
+        if (f.lines.size() == 1) {
+            ctx.renderer->DrawTextAligned(th->GetFont(), f.lines[0], draw, sz, 1.f, tc);
+        } else {
+            float gap   = sz * kLineGap;
+            float total = sz * (float)f.lines.size() + gap * (float)(f.lines.size() - 1);
+            float y     = draw.y + (draw.h - total) * 0.5f;
+            for (const auto& l : f.lines) {
+                ctx.renderer->DrawTextAligned(th->GetFont(), l, { draw.x, y, draw.w, sz }, sz, 1.f, tc);
+                y += sz + gap;
+            }
+        }
     }
 
     // Cooldown: dark part = time left (sweeps clockwise from 12 o'clock / drains downward).

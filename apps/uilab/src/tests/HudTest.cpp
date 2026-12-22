@@ -25,8 +25,9 @@ public:
     std::string Name() const override { return "HUD"; }
     std::string Instructions() const override {
         return "Press Dash and Heal, then keep tapping them while they recharge. Use +1 / +10 / -1 / "
-               "Clear on the Mail badge. Tap the big area with one or several fingers. Press each "
-               "vibration button and say in your note which ones you felt.";
+               "Clear on the Mail badge. Tap the big area with one or several fingers. Vibration is off "
+               "by default: turn it on in 'Toggles & bars' first, then press each vibration button "
+               "and say in your note which ones you felt.";
     }
     std::string Expected() const override {
         return "A dark sweep (round) or drain (square) shows the time left with a countdown; taps during "
@@ -97,6 +98,7 @@ public:
             { "heal used", std::to_string(m_Heals) },
             { "badge", m_Badge ? (m_Badge->Text().empty() ? "hidden" : m_Badge->Text()) : "?" },
             { "floating texts", m_Float ? std::to_string(m_Float->spawnedTotal) : "?" },
+            { "vibration", AndroidBridge::HapticsEnabled() ? "on" : "off (turn on in Toggles & bars)" },
             { "vibration buttons", std::to_string(m_Vibes) },
             { "haptics enabled", AndroidBridge::HapticsEnabled() ? "yes" : "no" },
         };

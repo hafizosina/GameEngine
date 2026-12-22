@@ -23,6 +23,7 @@ bool UITextInput::HitTest(Vec2 p, const UIContext& ctx) const {
 
 bool UITextInput::OnPointerDown(const PointerEvent& e, const UIContext&) {
     m_PointerId = e.id;
+    if (haptic) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
     return true;
 }
 

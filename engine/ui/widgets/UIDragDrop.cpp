@@ -45,12 +45,14 @@ bool UIDragItem::OnPointerDown(const PointerEvent& e, const UIContext&) {
     Rect r    = m_ScreenRect;
     m_Center  = { r.x + r.w * 0.5f, r.y + r.h * 0.5f };
     m_Grab    = e.pos - m_Center;
+    if (haptic && dragDelay <= 0.f) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);   // with a delay: at pick-up instead
     return true;
 }
 
 void UIDragItem::StartDrag(const UIContext&) {
     m_State = State::Dragging;
-    AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
+    if (haptic && dragDelay > 0.f) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);    // the hold picked it up
+
     if (onDragStart) onDragStart();
 }
 
@@ -89,7 +91,7 @@ void UIDragItem::EndDrag(const UIContext& ctx, bool drop) {
     auto* from = dynamic_cast<UIDropZone*>(m_Parent);
     if (zone) {
         ctx.Post([this, zone, from, c = ctx] {
-            AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
+            if (haptic) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
             if (zone->onDrop) zone->onDrop(*this, from);
             auto end = onDragEnd;
             zone->Receive(*this, c);     // may destroy `this` (trash)

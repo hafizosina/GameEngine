@@ -95,6 +95,8 @@ With `min == max` the node has a fixed `size`, placed at the anchor point plus `
 | `fitContent` | the node's preferred size is its content's size |
 
 A size of `0` on a stretched / grown axis means "let the layout decide".
+In a non-wrapping container a child is never wider (column) or taller (row) than the container on the
+cross axis: a 560-wide label in a 480-wide column gets 480 and wraps or shrinks there.
 
 ---
 
@@ -120,16 +122,21 @@ ignored by the others.
 
 ## Widgets
 
+**Vibration.** Touch widgets buzz once on press — button, toggle, joystick, slider, text input, drag item
+(at pick-up when it has a `dragDelay`, and again on a drop); the radial menu when it opens, with a faint
+tick per option. Only while vibration is on (theme `touch.haptics`, **off by default**); `haptic = false`
+turns one widget off.
+
 | Widget | Use | Notable fields / callbacks |
 |---|---|---|
 | `UIPanel` | background / container | `backgroundColor`, `backgroundTexture` + `fill` (see [Textures](#textures-fill-modes)), `cornerRadius`, `drawBorder` |
 | `UILabel` | text | `fontSize`, `color`, `alignX/Y`, `wrap`, `autoSize` |
 | `UIImage` | texture by asset id | `fill` (any [fill mode](#textures-fill-modes), default Stretch), `tint` |
-| `UIButton` | tap target | `onClick`, `onLongPress`, `repeatInterval`, `toggle` + `onToggle`, `circular`, `onHeldChanged`, textures + sounds by asset id. Sliding off and releasing does not click. |
+| `UIButton` | tap target | `onClick`, `onLongPress`, `repeatInterval`, `toggle` + `onToggle`, `circular`, `onHeldChanged`, textures + sounds by asset id. Sliding off and releasing does not click. A label too long for the button (other languages) shrinks to half size at most, then breaks into two lines if the button is tall enough, then is cut with "…". |
 | `UISlider` | value `min..max` | `step`, `onChange`; follows only its own finger |
 | `UIScrollView` | vertical list | drag, fling with momentum, wheel; children laid out by its flex settings |
 | `UITextInput` | text field | `onChange`, `onSubmit`; desktop: keyboard; Android: a native dialog with the soft keyboard |
-| `UIJoystick` | virtual stick | `mode` Floating (appears under the thumb anywhere in its rect) / Fixed, `radius`, `deadzone`, `axisName` (published to `InputManager`), `onChange` |
+| `UIJoystick` | virtual stick | `mode` Floating (appears under the thumb anywhere in its rect) / Fixed, `radius`, `deadzone`, `axisName` (published to `InputManager`), `onChange`, `haptic` |
 | `UIRadialMenu` | press → ring → slide → release picks | `options` (label, enabled), `startAngle` (0 = up, clockwise), `arc` (fan), `openDelay` (> 0 lets a quick tap be `onTap`), `openAt` Trigger / Finger, `onSelect(i)`, `onCancel` (release in the centre), `onHighlight` |
 
 | `UIDragItem` | something to pick up | `kind`, `label`, `color`, `texture`, `dragDelay` (long press, for items in a scroll view), `onDragStart`, `onDragEnd(zone or nullptr)` |
@@ -249,6 +256,7 @@ Example covering all layout features: `apps/uilab/config/ui/layout_test.json`.
 | `touch.minSize` | smallest touch target (units); small buttons get a larger hit area |
 | `touch.slop` | movement (units) before a press becomes a drag |
 | `touch.longPressTime` | seconds |
+| `touch.haptics` | vibrate on presses (Android); **default `false`** — `AndroidBridge::SetHapticsEnabled` at run time |
 | `layout.referenceHeight` | UI units in the screen height (720) |
 
 ---

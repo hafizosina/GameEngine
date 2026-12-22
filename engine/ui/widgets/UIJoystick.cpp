@@ -38,6 +38,7 @@ bool UIJoystick::OnPointerDown(const PointerEvent& e, const UIContext& ctx) {
     m_PointerId = e.id;
     m_Origin    = (mode == Mode::Fixed) ? RestCenter() : e.pos;
     m_Finger    = e.pos;
+    if (haptic) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tap);
     Recompute(ctx);
     return true;
 }
@@ -80,9 +81,6 @@ void UIJoystick::Recompute(const UIContext& ctx) {
         }
     }
     if (axis.x != m_Axis.x || axis.y != m_Axis.y) {
-        bool wasIdle = (m_Axis.x == 0.f && m_Axis.y == 0.f);
-        bool nowIdle = (axis.x == 0.f && axis.y == 0.f);
-        if (wasIdle && !nowIdle) AndroidBridge::Haptic(AndroidBridge::HapticKind::Tick);   // left the deadzone
         m_Axis = axis;
         if (onChange) ctx.Post([cb = onChange, axis] { cb(axis); });
     }

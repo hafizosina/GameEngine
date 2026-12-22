@@ -47,7 +47,7 @@ public:
     enum class HapticKind { Tap = 0, Heavy = 1, Tick = 2 };
     static void Haptic(HapticKind kind);
     static void Vibrate(int milliseconds);          // a real buzz (VIBRATE permission)
-    static void SetHapticsEnabled(bool on);         // global switch (theme touch.haptics)
+    static void SetHapticsEnabled(bool on);         // global switch (theme touch.haptics, default off)
     static bool HapticsEnabled();
 
     // Device language as a two-letter code ("en", "id", …); "" on desktop.

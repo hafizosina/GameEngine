@@ -4,6 +4,7 @@
 #include "ui/style/TextureFill.hpp"
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace Zhenzhu {
 
@@ -17,6 +18,8 @@ namespace Zhenzhu {
 //   toggle           → each click flips `toggled`, onToggle(toggled)
 // One finger per button; a second finger on an already pressed button is not taken.
 // The hit area is at least the theme's touch minimum size even if the visual is smaller.
+// A label that is too wide (other languages) shrinks to half size at most, then breaks into two
+// lines if the button is tall enough, and only then is cut with "…" — it never leaves the button.
 class UIButton : public UINode {
 public:
     explicit UIButton(const std::string& label = "");
@@ -88,6 +91,17 @@ private:
     int   m_Blocked     = 0;
     int   m_TrVersion   = 0;
     TrParams m_LabelParams;
+
+    // Label fitted to the button (cached): shrink → two lines → "…". Sizes at press scale 1.
+    struct LabelFit {
+        std::string label;
+        float w = -1.f, h = -1.f, base = -1.f;
+        float size = 0.f;
+        std::vector<std::string> lines;
+    };
+    LabelFit m_Fit;
+    static constexpr float kLineGap = 0.15f;   // between the two label lines, × font size
+    const LabelFit& FitLabel(const UIContext& ctx, float base);
     float m_ReadyFlash  = 0.f;
 };
 

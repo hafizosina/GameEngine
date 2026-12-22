@@ -224,7 +224,7 @@ void AndroidBridge::Logcat(const std::string& tag, const std::string& message) {
 #endif
 }
 
-namespace { bool s_Haptics = true; }
+namespace { bool s_Haptics = false; }   // off until the theme / game turns it on
 
 void AndroidBridge::SetHapticsEnabled(bool on) { s_Haptics = on; }
 bool AndroidBridge::HapticsEnabled() { return s_Haptics; }

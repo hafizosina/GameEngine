@@ -1,5 +1,7 @@
 // Tests: toggles & bars, tabs & carousel, big recycled list.
 #include "UiLabTests.hpp"
+#include "core/ServiceLocator.hpp"
+#include "core/Timer.hpp"
 #include "platform/AndroidBridge.hpp"
 #include "ui/layout/UILayoutLoader.hpp"
 #include "ui/widgets/UIPageDots.hpp"
@@ -25,13 +27,15 @@ public:
     std::string Instructions() const override {
         return "Tap each switch and checkbox (also on its label). Press one and slide off: it must "
                "not change. Use Hit / Big hit / Heal on the HP bar. Drag the Stamina slider. "
-               "Turn 'Vibration' off and on and feel the taps.";
+               "Turn 'Vibration' on (it starts off) and feel the taps, then off again. Tick 'Show FPS'. 'Music' and 'Hard "
+               "mode' only switch their value (see Measured): the UI Lab has no sound.";
     }
     std::string Expected() const override {
         return "Switches slide, checkboxes tick; the disabled one never changes. HP drops smoothly; "
                "after a hit a light trail shrinks a moment later. Heal has no trail. The XP bar keeps "
                "round ends at any value. The loading bar fills and restarts. The vertical bar follows "
-               "the slider.";
+               "the slider. Buttons buzz briefly with Vibration on, never with it off. Show FPS "
+               "shows the frame rate under the toggles.";
     }
 
     void Build(UINode& area, LabEnv&) override {
@@ -48,6 +52,7 @@ public:
             t->onChange = [this, &state](bool v) { state = v; ++m_Flips; };
             return t;
         };
+        m_Vibration = AndroidBridge::HapticsEnabled();   // off by default (theme touch.haptics)
         toggle("Music", m_Music, UIToggle::Style::Switch);
         auto* vib = toggle("Vibration", m_Vibration, UIToggle::Style::Switch);
         vib->onChange = [this](bool v) { m_Vibration = v; ++m_Flips; AndroidBridge::SetHapticsEnabled(v); };
@@ -55,6 +60,9 @@ public:
         toggle("Hard mode", m_Hard, UIToggle::Style::Checkbox);
         auto* dis = left->Add<UIToggle>("Disabled", true);
         dis->enabled = false;
+        m_FpsLabel = AddLabel(*left, "", 22, { 124, 240, 138, 255 });
+        m_FpsLabel->name    = "fps_label";
+        m_FpsLabel->visible = m_Fps;
 
         auto* mid = AddColumn(*row, 12.f, Align::Stretch);
         mid->fitContent = false;
@@ -104,6 +112,10 @@ public:
     }
 
     void Update(float dt, LabEnv&) override {
+        if (m_FpsLabel) {
+            m_FpsLabel->visible = m_Fps;
+            if (auto* t = ServiceLocator::Get<Timer>()) m_FpsLabel->text = std::to_string(t->GetFPS()) + " FPS";
+        }
         if (!m_Load) return;
         m_LoadT += dt * 0.35f;
         if (m_LoadT > 1.15f) { m_LoadT = 0.f; m_Load->SetValue(0.f, true); }
@@ -124,7 +136,8 @@ public:
 
 private:
     UIProgressBar *m_Hp = nullptr, *m_Xp = nullptr, *m_Load = nullptr, *m_Stamina = nullptr;
-    bool  m_Music = true, m_Vibration = true, m_Fps = false, m_Hard = false;
+    UILabel*       m_FpsLabel = nullptr;
+    bool  m_Music = true, m_Vibration = false, m_Fps = false, m_Hard = false;
     int   m_Flips = 0;
     float m_LoadT = 0.f;
 };

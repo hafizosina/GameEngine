@@ -39,6 +39,7 @@ public:
     float       deadzone     = 0.12f;   // fraction of radius
     bool        followFinger = false;   // floating: base follows a finger that goes past the edge
     bool        showWhenIdle = true;    // draw a faint stick at the rest position when unused
+    bool        haptic       = true;    // one buzz on press (global switch: theme touch.haptics)
     Vec2        idlePosition = {0.5f, 0.6f};   // rest position, 0..1 of the zone (floating)
     std::string axisName     = "move";  // InputManager virtual axis ("" = don't publish)
     std::function<void(Vec2)> onChange; // axis changed (posted)

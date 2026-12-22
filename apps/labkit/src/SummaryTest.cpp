@@ -2,6 +2,7 @@
 #include "LabApp.hpp"
 #include "LabTest.hpp"
 #include "platform/AndroidBridge.hpp"
+#include "ui/widgets/UIScrollView.hpp"
 #include "ui/widgets/UITextInput.hpp"
 #include <ctime>
 
@@ -23,12 +24,14 @@ public:
         return "The share sheet opens with the report as text. Save shows where the file went.";
     }
 
+    // Controls first, the verdict list below in its own scroll view: a lab with many screens
+    // must not push Share / Save off the bottom.
     void Build(UINode& area, LabEnv& env) override {
         m_Env = &env;
         auto* col = AddColumn(area, 14.f, Align::Stretch);
         col->fitContent = false;
         col->SetStretch(Edges(24.f, 16.f));
-        m_List = AddLabel(*col, "", 22, kThemeText, true);
+        m_Count = AddLabel(*col, "", 24);
         auto* note = col->Add<UITextInput>("Note for Claude (optional)");
         note->size        = { 0.f, 64.f };
         note->text        = m_Note;
@@ -41,6 +44,14 @@ public:
         share->color = { 60, 186, 111, 255 };
         AddButton(*row, "Save to Downloads", { 280.f, 72.f }, [this] { Save(); });
         m_Status = AddLabel(*col, m_StatusText, 22, { 224, 165, 38, 255 }, true);
+
+        auto* scroll = col->Add<UIScrollView>();
+        scroll->grow             = 1.f;
+        scroll->name             = "summary_list";
+        scroll->useLayout        = true;
+        scroll->layout.direction = FlexDirection::Column;
+        scroll->layout.align     = Align::Stretch;
+        m_List = AddLabel(*scroll, "", 22, kThemeText, true);
     }
 
     void Update(float, LabEnv& env) override {
@@ -56,8 +67,9 @@ public:
             t += (v.empty() ? "  -  " : (v == "Works" ? "  ok  " : "  XX  ")) + name
                + (v.empty() ? "   (not rated)" : "   " + v) + "\n";
         }
-        m_List->text = std::to_string(rated) + " of " + std::to_string(n) + " rated, "
-                     + std::to_string(broken) + " broken\n\n" + t;
+        m_Count->text = std::to_string(rated) + " of " + std::to_string(n) + " rated, "
+                      + std::to_string(broken) + " broken";
+        m_List->text  = t;
         m_Status->text = m_StatusText;
     }
 
@@ -86,6 +98,7 @@ private:
     }
 
     LabEnv*     m_Env    = nullptr;
+    UILabel*    m_Count  = nullptr;
     UILabel*    m_List   = nullptr;
     UILabel*    m_Status = nullptr;
     std::string m_Note, m_StatusText;

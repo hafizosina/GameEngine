@@ -22,6 +22,7 @@ public:
     float maxVal = 1.f;
     float value  = 0.f;
     float step   = 0.f;   // > 0: snap to multiples of step
+    bool  haptic = true;  // buzz on press (theme touch.haptics)
     std::function<void(float)> onChange;
 
 private:

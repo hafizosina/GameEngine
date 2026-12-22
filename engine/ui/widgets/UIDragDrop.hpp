@@ -28,6 +28,7 @@ public:
     TextureFill fill    = { TextureFill::Mode::Contain };
     float       dragDelay = 0.f;             // > 0: hold this long (without moving) to pick up
     float       liftScale = 1.08f;           // ghost size while dragged
+    bool        haptic    = true;            // buzz on press (or at pick-up with dragDelay) and on drop
 
     std::function<void()>             onDragStart;
     std::function<void(UIDropZone*)>  onDragEnd;   // zone it was dropped in, nullptr = returned

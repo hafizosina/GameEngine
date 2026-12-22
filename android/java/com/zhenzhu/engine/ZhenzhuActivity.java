@@ -13,13 +13,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.InputFilter;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.view.DisplayCutout;
-import android.view.HapticFeedbackConstants;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowInsets;
@@ -302,21 +303,19 @@ public class ZhenzhuActivity extends NativeActivity {
 
     // ── Touch feedback / language ───────────────────────────────────────────────
 
-    public void zzHaptic(int kind) {
-        runOnUiThread(() -> {
-            View v = getWindow().getDecorView();
-            int c;
-            switch (kind) {
-                case 1:  c = HapticFeedbackConstants.LONG_PRESS; break;
-                case 2:  c = HapticFeedbackConstants.CLOCK_TICK; break;
-                default: c = HapticFeedbackConstants.KEYBOARD_TAP; break;
-            }
-            v.performHapticFeedback(c);
-        });
-    }
+    // Touch feedback goes to the vibrator directly, not View.performHapticFeedback: on phones with a
+    // basic motor (no predefined effects, e.g. Galaxy A17) the system answers KEYBOARD_TAP etc.
+    // with "ignored_unsupported" and nothing is felt. Predefined click effects where the motor has
+    // them, otherwise a short one-shot buzz, which every motor can play. Usage TOUCH (API 33+)
+    // makes the system apply the user's touch-feedback on/off and intensity settings.
+    private static final int[] HAPTIC_EFFECT = {
+        VibrationEffect.EFFECT_CLICK, VibrationEffect.EFFECT_HEAVY_CLICK, VibrationEffect.EFFECT_TICK };
+    // Fallback one-shots: tap, heavy, tick. A basic (ERM) motor has no strength control, only
+    // length: on a Galaxy A17 25 ms was not felt, 50 ms was clear, 40 ms is the lighter middle.
+    private static final int[] HAPTIC_MS = { 40, 60, 30 };
 
     @SuppressWarnings("deprecation")
-    public void zzVibrate(int ms) {
+    private Vibrator vibrator() {
         Vibrator vib;
         if (Build.VERSION.SDK_INT >= 31) {
             VibratorManager vm = (VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE);
@@ -324,7 +323,30 @@ public class ZhenzhuActivity extends NativeActivity {
         } else {
             vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         }
-        if (vib == null || !vib.hasVibrator()) return;
+        return (vib != null && vib.hasVibrator()) ? vib : null;
+    }
+
+    public void zzHaptic(int kind) {
+        Vibrator vib = vibrator();
+        if (vib == null) return;
+        int k = (kind >= 0 && kind < HAPTIC_MS.length) ? kind : 0;
+        if (Build.VERSION.SDK_INT < 33 &&
+            Settings.System.getInt(getContentResolver(), Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0)
+            return;   // 33+: usage TOUCH below applies this setting
+        VibrationEffect e = null;
+        if (Build.VERSION.SDK_INT >= 30 &&
+            vib.areAllEffectsSupported(HAPTIC_EFFECT[k]) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES)
+            e = VibrationEffect.createPredefined(HAPTIC_EFFECT[k]);
+        if (e == null) e = VibrationEffect.createOneShot(HAPTIC_MS[k], VibrationEffect.DEFAULT_AMPLITUDE);
+        if (Build.VERSION.SDK_INT >= 33)
+            vib.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+        else
+            vib.vibrate(e);
+    }
+
+    public void zzVibrate(int ms) {
+        Vibrator vib = vibrator();
+        if (vib == null) return;
         vib.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
     }
 
