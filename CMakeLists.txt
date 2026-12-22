@@ -116,6 +116,14 @@ endfunction()
 add_lab_app(UILab   "apps/uilab")    # UI / touch framework
 add_lab_app(AnimLab "apps/animlab")  # animation framework
 
+# ── Anim Proto (apps/animproto): playable test case for engine/anim; no lab harness ──
+file(GLOB_RECURSE ANIMPROTO_SOURCES CONFIGURE_DEPENDS "apps/animproto/src/*.cpp")
+add_executable(AnimProto ${ANIMPROTO_SOURCES})
+target_include_directories(AnimProto PRIVATE "apps/animproto/src")
+target_link_libraries(AnimProto PRIVATE zhenzhu-engine PRIVATE raylib PRIVATE GL m pthread dl rt X11)
+target_link_directories(AnimProto PRIVATE "${RAYLIB_LIB_DIR}")
+set_target_properties(AnimProto PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
 # ── Engine tests (headless, tests/) ──────────────
 # Mirrors `scons app=tests`. Never opens a window. Run: ./build/EngineTests [name-filter]
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp")

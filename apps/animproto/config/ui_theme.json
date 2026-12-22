@@ -1,0 +1,26 @@
+{
+    "colors": {
+        "primary": "#3d7bd9",
+        "primaryHover": "#5a93e6",
+        "primaryPress": "#2a5aa8",
+        "background": "#15171c",
+        "surface": "#242833",
+        "textPrimary": "#f2f4f8",
+        "textSecondary": "#9aa3b2",
+        "danger": "#d9534f",
+        "success": "#3cba6f",
+        "warning": "#e0a526"
+    },
+    "typography": {
+        "fontId": "font.ui",
+        "fontBaseSize": 64,
+        "sizeSmall": 20,
+        "sizeNormal": 26,
+        "sizeLarge": 34,
+        "sizeTitle": 44
+    },
+    "shape": { "cornerRadius": 12, "buttonPadX": 20, "buttonPadY": 10, "panelPad": 20 },
+    "animation": { "buttonHoverScale": 1.03, "transitionDuration": 0.2 },
+    "touch": { "minSize": 72, "slop": 14, "longPressTime": 0.5 },
+    "layout": { "referenceHeight": 720 }
+}

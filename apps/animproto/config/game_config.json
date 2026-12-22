@@ -1,0 +1,22 @@
+{
+    "physics": {
+        "layers": ["wall", "fighter"]
+    },
+    "arena": { "left": 40, "right": 1240, "top": 250, "bottom": 660, "wall": 40 },
+    "fighter": {
+        "scale": 1.3,
+        "bodyRadius": 20,
+        "runSpeed": 246,
+        "walkBelow": 0.6,
+        "walkSpeed": 75,
+        "acceleration": 1400,
+        "hitReach": 58,
+        "hitRadius": 34,
+        "knockBack": 260,
+        "damping": 6,
+        "stunTime": 0.25,
+        "hitsToFall": 3,
+        "downTime": 1.6
+    },
+    "crowd": { "small": 1, "medium": 10, "large": 30, "dummies": 3, "thinkMin": 0.6, "thinkMax": 2.4 }
+}

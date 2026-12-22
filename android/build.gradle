@@ -22,6 +22,7 @@ android {
     //   ./gradlew assembleGameDebug    → the game      (com.zhenzhu.mygame)
     //   ./gradlew assembleUilabDebug   → the UI Lab    (com.zhenzhu.uilab)
     //   ./gradlew assembleAnimlabDebug → the Anim Lab  (com.zhenzhu.animlab)
+    //   ./gradlew assembleAnimprotoDebug → the animation prototype (com.zhenzhu.animproto)
     // Each flavor packages its own libgame.so: scons platform=android app=<flavor>
     flavorDimensions 'app'
     productFlavors {
@@ -39,6 +40,11 @@ android {
             dimension     'app'
             applicationId 'com.zhenzhu.animlab'
             resValue      'string', 'app_name', 'Anim Lab'
+        }
+        animproto {
+            dimension     'app'
+            applicationId 'com.zhenzhu.animproto'
+            resValue      'string', 'app_name', 'Anim Proto'
         }
     }
 
@@ -66,6 +72,10 @@ android {
         animlab {
             assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/animlab').get().asFile]
             jniLibs.srcDirs = ['jni/animlab']
+        }
+        animproto {
+            assets.srcDirs  = [layout.buildDirectory.dir('assets-staging/animproto').get().asFile]
+            jniLibs.srcDirs = ['jni/animproto']
         }
     }
 
@@ -103,6 +113,7 @@ android {
 //   uilab: assets/apps/uilab/assets/...  ← apps/uilab/assets/
 //          assets/apps/uilab/config/...  ← apps/uilab/config/
 //   animlab: assets/apps/animlab/...     ← apps/animlab/{assets,config}/
+//   animproto: assets/apps/animproto/... ← apps/animproto/{assets,config}/
 tasks.register('stageGameAssets', Sync) {
     into layout.buildDirectory.dir('assets-staging/game')
     into('game/assets') { from '../game/assets' }
@@ -119,9 +130,16 @@ tasks.register('stageAnimlabAssets', Sync) {
     into('apps/animlab/config') { from '../apps/animlab/config' }
 }
 
+tasks.register('stageAnimprotoAssets', Sync) {
+    into layout.buildDirectory.dir('assets-staging/animproto')
+    into('apps/animproto/assets') { from '../apps/animproto/assets' }
+    into('apps/animproto/config') { from '../apps/animproto/config' }
+}
+
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
     def n = it.name.toLowerCase()
     if      (n.contains('uilab'))   dependsOn 'stageUilabAssets'
     else if (n.contains('animlab')) dependsOn 'stageAnimlabAssets'
+    else if (n.contains('animproto')) dependsOn 'stageAnimprotoAssets'
     else                            dependsOn 'stageGameAssets'
 }

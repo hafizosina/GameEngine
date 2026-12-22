@@ -3,7 +3,7 @@
 # build-android.sh — Full Android build pipeline for Zhenzhu Engine
 #
 # Usage:
-#   ./scripts/build-android.sh [debug|release] [game|uilab|animlab]   (default: debug game)
+#   ./scripts/build-android.sh [debug|release] [game|uilab|animlab|animproto]   (default: debug game)
 #
 # Prerequisites (run once — see SETUP section below):
 #   1. Android SDK + NDK installed
@@ -22,7 +22,8 @@ case "$APP" in
     game)  PACKAGE="com.zhenzhu.mygame" ;;
     uilab)   PACKAGE="com.zhenzhu.uilab"   ;;
     animlab) PACKAGE="com.zhenzhu.animlab" ;;
-    *) echo "ERROR: unknown app '$APP' (game | uilab | animlab)"; exit 1 ;;
+    animproto) PACKAGE="com.zhenzhu.animproto" ;;
+    *) echo "ERROR: unknown app '$APP' (game | uilab | animlab | animproto)"; exit 1 ;;
 esac
 FLAVOR="$(tr '[:lower:]' '[:upper:]' <<< "${APP:0:1}")${APP:1}"   # game → Game
 

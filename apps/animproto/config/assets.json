@@ -1,0 +1,7 @@
+{
+    "assets": [
+        {"id": "font.ui", "type": "FONT", "real": "assets/fonts/ui.ttf", "placeholder": ""},
+        {"id": "tex.fighter.parts", "type": "TEXTURE", "real": "assets/textures/fighter_parts.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "rig.fighter", "type": "DATA", "real": "config/rig/fighter.json", "placeholder": ""}
+    ]
+}

@@ -26,6 +26,7 @@ APPS = {
     'game':    {'src': 'game/src',         'exe': 'build/MyGame',      'jni': 'android/jni/game'},
     'uilab':   {'src': 'apps/uilab/src',   'exe': 'build/UILab',       'jni': 'android/jni/uilab',   'kit': True},
     'animlab': {'src': 'apps/animlab/src', 'exe': 'build/AnimLab',     'jni': 'android/jni/animlab', 'kit': True},
+    'animproto': {'src': 'apps/animproto/src', 'exe': 'build/AnimProto', 'jni': 'android/jni/animproto'},
     'tests':   {'src': 'tests',            'exe': 'build/EngineTests', 'jni': None},
 }
 LABKIT = 'apps/labkit/src'
