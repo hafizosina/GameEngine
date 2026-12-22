@@ -1,6 +1,6 @@
 # 05 — Current state
 
-Verified against the working tree on **2026-12-04** (branch `feat/ui-framework`, on top of `09f29ea`).
+Verified against the working tree on **2026-12-22** (branch `feat/ui-framework`, at merge `ea61de3`).
 This is the project's single status file — if another doc disagrees with it, this one is right.
 Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` for phase 10).
 
@@ -23,7 +23,7 @@ Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` 
 | 8C | Tilemap: chunks, `DualGridAutotiler`, 5 terrain sheets, `TilemapRenderSystem`, Z-order passes | ✅ done |
 | **8D** | **Procedural map generation** | 🔲 **not started** |
 | 9 | Android port: `Platform.hpp`, `FileSystem` in the APK, safe area, lifecycle, gradle project | ✅ done, committed in `09f29ea`, launches on a phone |
-| **10** | **Touch UI framework: pointers + capture, full-screen UI units, flex + JSON layouts, joystick, radial menu, Java bridge, UI Lab app** | ✅ code done, launches on a phone, **UI Lab device run pending** |
+| **10** | **Touch UI framework: pointers + capture, full-screen UI units, flex + JSON layouts, joystick, radial menu, Java bridge, UI Lab app** | ✅ code done, launches on a phone, UI Lab rated on the phone (2026-12-14); share / Downloads and text dialog unconfirmed |
 
 ---
 
@@ -49,8 +49,8 @@ by running `./build/MyGame` by eye.
 **Animation (`docs/design/animation.md`): stages 1, 4, 5 and 6a done; test app Anim Lab (`apps/animlab`).** Skeleton core + Rig Lab (stage 1),
 IK constraints and the procedural stretch / squash layer (stage 4), shared tween core in `engine/tween/`
 and effect components (`HitFlash`, `Blink`, `AlphaFade`, `TweenTransform`, `CameraShake`) with the
-Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5 on branch
-`feat/anim-stage5` (not merged yet): controller state machine, skins / skin sets / facings, sockets +
+Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5
+(merged 2026-12-22): controller state machine, skins / skin sets / facings, sockets +
 `SocketFollow`, game hooks `game/src/animation/AnimHooks.hpp` (hit window, footstep sound, spawn from a
 socket; `AddAnimationSystems`, not wired into `GameplayScene`: the demo has no skeletal character).
 Anim Lab screens 3 Controller & Skins and 4 Horse (walk, gallop, jump, bad landing → stumble, struggle, fall, get up); all lab textures redrawn as flat vector art by
@@ -84,12 +84,11 @@ drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now 
 **Linux**
 - `scons`, `scons app=uilab`, `scons app=animlab`, `scons app=tests` and the CMake targets build with
   0 warnings (2026-12-11).
-- `./build/AnimLab --selftest`: **109/109** on `feat/anim-stage5` (Rig Lab: pose, events, IK drag, bend,
+- `./build/AnimLab --selftest`: **109/109** (2026-12-22) (Rig Lab: pose, events, IK drag, bend,
   stretch, squash; Effects Lab: easing, flash, fade, blink, pop, shake; Controller & Skins: states,
-  hooks, facings, mirror, skins, socket; Horse: gait order, support, suspension, jump, bad landing, get up, hooves never below ground). 45/45 on
-  `feat/ui-framework`.
-- `./build/EngineTests`: **128/128** on `feat/anim-stage5` (controller, hooks, lab rigs load).
-- `./build/UILab --selftest`: **88/88** (2026-12-11; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
+  hooks, facings, mirror, skins, socket; Horse: gait order, support, suspension, jump, bad landing, get up, hooves never below ground).
+- `./build/EngineTests`: **128/128** (2026-12-22) (controller, hooks, lab rigs load).
+- `./build/UILab --selftest`: **88/88** (2026-12-22; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
   long press, two buttons at once, 5 fingers lifted out of order, joystick + fire, radial menu, scroll vs.
   click).
 
@@ -102,8 +101,8 @@ drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now 
 
 ## Still unproven
 
-From the UI Lab run on the phone: real multi-touch, share sheet / Downloads export, and the native text
-dialog that replaces the missing soft keyboard. The x86_64 emulator can't run the arm64-only build.
+On the phone: share sheet / Downloads export, and the native text dialog that replaces the missing soft
+keyboard. (Multi-touch was confirmed by the UI Lab run on 2026-12-14: all 16 screens rated Works.) The x86_64 emulator can't run the arm64-only build.
 
 ---
 
