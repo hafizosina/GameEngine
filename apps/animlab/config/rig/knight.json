@@ -152,12 +152,13 @@
         "attack": {"animation": "attack", "mode": "hold", "interrupt": "never"},
         "hurt": {"animation": "hurt", "mode": "hold", "interrupt": "never"}
       },
+      "defaultMix": 0.12,
       "transitions": [
         {"from": "idle", "to": "walk", "when": [{"param": "speed", "op": ">", "value": 0.1}]},
         {"from": "walk", "to": "idle", "when": [{"param": "speed", "op": "<=", "value": 0.1}]},
         {"from": "any", "to": "attack", "when": [{"param": "attack"}], "mix": 0.05},
         {"from": "attack", "to": "idle", "exitTime": 1},
-        {"from": "any", "to": "hurt", "when": [{"param": "hurt"}], "priority": 10, "force": true, "toSelf": true},
+        {"from": "any", "to": "hurt", "when": [{"param": "hurt"}], "mix": 0.03, "priority": 10, "force": true, "toSelf": true},
         {"from": "hurt", "to": "idle", "exitTime": 1}
       ]
     }

@@ -3862,6 +3862,7 @@
         {
           "from": "any",
           "to": "air",
+          "mix": 0.1,
           "when": [{"param": "grounded", "op": "==", "value": false}, {"param": "vy", "op": ">=", "value": 0}],
           "priority": 20
         },
@@ -3875,12 +3876,14 @@
         {
           "from": "idle",
           "to": "jump",
+          "mix": 0.08,
           "when": [{"param": "jump"}, {"param": "grounded", "op": "==", "value": true}],
           "priority": 10
         },
         {
           "from": "walk",
           "to": "jump",
+          "mix": 0.08,
           "when": [{"param": "jump"}, {"param": "grounded", "op": "==", "value": true}],
           "priority": 10
         },
@@ -3893,23 +3896,48 @@
         {
           "from": "land",
           "to": "jump",
+          "mix": 0.08,
           "when": [{"param": "jump"}, {"param": "grounded", "op": "==", "value": true}],
           "priority": 10
         },
         {"from": "stumble", "to": "struggle", "exitTime": 1},
         {"from": "struggle", "to": "fall", "exitTime": 1},
         {"from": "fall", "to": "down", "exitTime": 1},
-        {"from": "down", "to": "getup", "when": [{"param": "getUp"}]},
-        {"from": "land", "to": "run", "exitTime": 1, "when": [{"param": "speed", "op": ">", "value": 1.5}]},
-        {"from": "land", "to": "walk", "exitTime": 1, "when": [{"param": "speed", "op": ">", "value": 0.05}]},
-        {"from": "land", "to": "idle", "exitTime": 1},
-        {"from": "getup", "to": "run", "exitTime": 1, "when": [{"param": "speed", "op": ">", "value": 1.5}]},
-        {"from": "getup", "to": "walk", "exitTime": 1, "when": [{"param": "speed", "op": ">", "value": 0.05}]},
-        {"from": "getup", "to": "idle", "exitTime": 1},
-        {"from": "idle", "to": "run", "when": [{"param": "speed", "op": ">", "value": 1.5}]},
-        {"from": "idle", "to": "walk", "when": [{"param": "speed", "op": ">", "value": 0.05}]},
+        {"from": "down", "to": "getup", "mix": 0.1, "when": [{"param": "getUp"}]},
+        {
+          "from": "land",
+          "to": "run",
+          "exitTime": 1,
+          "mix": 0.1,
+          "when": [{"param": "speed", "op": ">", "value": 1.5}]
+        },
+        {
+          "from": "land",
+          "to": "walk",
+          "exitTime": 1,
+          "mix": 0.1,
+          "when": [{"param": "speed", "op": ">", "value": 0.05}]
+        },
+        {"from": "land", "to": "idle", "exitTime": 1, "mix": 0.1},
+        {
+          "from": "getup",
+          "to": "run",
+          "exitTime": 1,
+          "mix": 0.1,
+          "when": [{"param": "speed", "op": ">", "value": 1.5}]
+        },
+        {
+          "from": "getup",
+          "to": "walk",
+          "exitTime": 1,
+          "mix": 0.1,
+          "when": [{"param": "speed", "op": ">", "value": 0.05}]
+        },
+        {"from": "getup", "to": "idle", "exitTime": 1, "mix": 0.1},
+        {"from": "idle", "to": "run", "mix": 0.1, "when": [{"param": "speed", "op": ">", "value": 1.5}]},
+        {"from": "idle", "to": "walk", "mix": 0.2, "when": [{"param": "speed", "op": ">", "value": 0.05}]},
         {"from": "walk", "to": "run", "when": [{"param": "speed", "op": ">", "value": 1.5}]},
-        {"from": "walk", "to": "idle", "when": [{"param": "speed", "op": "<=", "value": 0.05}]},
+        {"from": "walk", "to": "idle", "mix": 0.2, "when": [{"param": "speed", "op": "<=", "value": 0.05}]},
         {
           "from": "run",
           "to": "walk",

@@ -21,6 +21,7 @@ std::vector<std::unique_ptr<LabTest>> MakeAnimLabTests() {
     t.push_back(MakeEffectsLabTest());
     t.push_back(MakeControllerLabTest());
     t.push_back(MakeHorseLabTest());
+    t.push_back(MakeMixingLabTest());
     return t;
 }
 
@@ -315,6 +316,58 @@ void BuildAnimLabSelfTest(LabScript& L) {
     press("horse_bones");
     at([&L] { L.Expect("Bones toggles the overlay", "bones overlay", "on"); });
     shot("horse_bones");
+
+    // 5. Mixing (stage 2): crossfades, an upper-body layer, an additive layer. The left figure is the
+    //    reference. A run bends the elbows ~60 degrees more than idle, so a cut always shows.
+    auto num = [&L](const char* key) { return (float)std::atof(L.StatOf(key).c_str()); };
+    const char* kJump = "largest joint jump at last change (deg)";
+    const char* kLegs = "legs vs left figure (units)";
+    const char* kArm  = "sword arm vs left figure (units)";
+    go(4);
+    at([&L] { L.Expect("fighter rig loads", "skeleton", "14 bones, 8 animations, 1 mask, 3 layers"); });
+    at([&L] { L.Expect("starts idle", "body state", "idle"); });
+    press("mix_run");
+    at([&L] { L.Expect("speed param -> run", "body state", "run"); });
+    at([&L] { L.Expect("the change is a crossfade", "body mix running", "yes"); });
+    at([&L, num, kJump] { L.ExpectTrue("mixing on: no jump into the run", num(kJump) < 20.f, L.StatOf(kJump)); });
+    wait(30);
+    at([&L] { L.Expect("the crossfade ends", "body mix running", "no"); });
+    shot("mix_run");
+    press("mix_attack"); wait(4);
+    at([&L] { L.Expect("attack runs on its own layer", "action state", "attack"); });
+    at([&L] { L.Expect("...while the body keeps running", "body state", "run"); });
+    at([&L, num, kArm] { L.ExpectTrue("the sword arm swings", num(kArm) > 5.f, L.StatOf(kArm)); });
+    at([&L, kLegs] { L.Expect("the legs are not touched by the attack", kLegs, "0.000"); });
+    shot("mix_attack");
+    wait(45);
+    at([&L] { L.Expect("the action layer goes back to nothing", "action state", "none"); });
+    at([&L] { L.Expect("one hit event for one attack", "hit events", "1"); });
+    at([&L, kArm] { L.Expect("the arm runs along again", kArm, "0.000"); });
+    press("mix_flinch");
+    at([&L] { L.Expect("flinch runs on its own layer", "react state", "flinch"); });
+    at([&L] { L.Expect("...while the body keeps running", "body state", "run"); });
+    at([&L, num, kArm] { L.ExpectTrue("the flinch moves the pose", num(kArm) > 1.f, L.StatOf(kArm)); });
+    shot("mix_flinch");
+    wait(40);
+    at([&L] { L.Expect("the react layer goes back to nothing", "react state", "none"); });
+    at([&L, kLegs] { L.Expect("additive leaves no trace (legs)", kLegs, "0.000"); });
+    at([&L, kArm] { L.Expect("additive leaves no trace (arm)", kArm, "0.000"); });
+    press("mix_idle");
+    at([&L] { L.Expect("speed 0 -> idle", "body state", "idle"); });
+    at([&L, num, kJump] { L.ExpectTrue("mixing on: no jump out of the run", num(kJump) < 20.f, L.StatOf(kJump)); });
+    wait(30);
+    press("mix_toggle");
+    at([&L] { L.Expect("Mixing switches off", "mixing", "off"); });
+    press("mix_run");
+    at([&L] { L.Expect("mixing off: no crossfade", "body mix running", "no"); });
+    at([&L, num, kJump] { L.ExpectTrue("mixing off: the pose snaps", num(kJump) > 40.f, L.StatOf(kJump)); });
+    press("mix_toggle");
+    press("mix_walk"); wait(20);
+    at([&L] { L.Expect("run -> walk", "body state", "walk"); });
+    down(0, "mix_time"); wait(1); L.Move(0, "mix_time", { 60.f, 0.f }); wait(1); up(0, "mix_time", { 60.f, 0.f }); wait(3);
+    at([&L, num] { L.ExpectTrue("the slider sets the mix time", num("mix time (s)") > 0.3f, L.StatOf("mix time (s)")); });
+    press("mix_bones");
+    shot("mix_bones");
 }
 
 } // namespace Zhenzhu

@@ -389,9 +389,9 @@ def main():
     jump = [cond('jump'), grounded]
 
     def after(state):   # leave a one-shot at its end into the gait the speed asks for
-        return [{'from': state, 'to': 'run', 'exitTime': 1, 'when': [running]},
-                {'from': state, 'to': 'walk', 'exitTime': 1, 'when': [walking]},
-                {'from': state, 'to': 'idle', 'exitTime': 1}]
+        return [{'from': state, 'to': 'run', 'exitTime': 1, 'mix': 0.1, 'when': [running]},
+                {'from': state, 'to': 'walk', 'exitTime': 1, 'mix': 0.1, 'when': [walking]},
+                {'from': state, 'to': 'idle', 'exitTime': 1, 'mix': 0.1}]
     controller = {
         'params': {'speed': {'type': 'float'}, 'grounded': {'type': 'bool', 'default': True},
                    'vy': {'type': 'float'}, 'jump': {'type': 'trigger'}, 'badLanding': {'type': 'bool'},
@@ -405,24 +405,27 @@ def main():
                    'fall': {'animation': 'fall', 'mode': 'hold'}, 'down': {'animation': 'down'},
                    'getup': {'animation': 'getup', 'mode': 'hold'}},
         'transitions': [
+            # "mix" only where no hoof sinks more than 1 unit at any starting phase. Blending joint angles
+            # between two gaits with planted hooves dips up to ~2.5 units, so walk <-> run, leaving the
+            # gallop and the landings stay cuts.
             # off the ground and no longer rising (past the apex, or pushed off an edge)
-            {'from': 'any', 'to': 'air', 'when': [airborne, cond('vy', '>=', 0)], 'priority': 20},
+            {'from': 'any', 'to': 'air', 'mix': 0.1, 'when': [airborne, cond('vy', '>=', 0)], 'priority': 20},
             {'from': 'air', 'to': 'stumble', 'when': [grounded, cond('badLanding', '==', True)], 'priority': 21},
             {'from': 'air', 'to': 'land', 'when': [grounded], 'priority': 20},
-            {'from': 'idle', 'to': 'jump', 'when': jump, 'priority': 10},
-            {'from': 'walk', 'to': 'jump', 'when': jump, 'priority': 10},
+            {'from': 'idle', 'to': 'jump', 'mix': 0.08, 'when': jump, 'priority': 10},
+            {'from': 'walk', 'to': 'jump', 'mix': 0.08, 'when': jump, 'priority': 10},
             {'from': 'run', 'to': 'jump', 'when': jump, 'priority': 10},
-            {'from': 'land', 'to': 'jump', 'when': jump, 'priority': 10},
+            {'from': 'land', 'to': 'jump', 'mix': 0.08, 'when': jump, 'priority': 10},
             {'from': 'stumble', 'to': 'struggle', 'exitTime': 1},
             {'from': 'struggle', 'to': 'fall', 'exitTime': 1},
             {'from': 'fall', 'to': 'down', 'exitTime': 1},
-            {'from': 'down', 'to': 'getup', 'when': [cond('getUp')]},
+            {'from': 'down', 'to': 'getup', 'mix': 0.1, 'when': [cond('getUp')]},
             *after('land'),
             *after('getup'),
-            {'from': 'idle', 'to': 'run', 'when': [running]},
-            {'from': 'idle', 'to': 'walk', 'when': [walking]},
+            {'from': 'idle', 'to': 'run', 'mix': 0.1, 'when': [running]},
+            {'from': 'idle', 'to': 'walk', 'mix': 0.2, 'when': [walking]},
             {'from': 'walk', 'to': 'run', 'when': [running]},
-            {'from': 'walk', 'to': 'idle', 'when': [stopped]},
+            {'from': 'walk', 'to': 'idle', 'mix': 0.2, 'when': [stopped]},
             {'from': 'run', 'to': 'walk', 'when': [cond('speed', '<=', 1.5), walking]},
             {'from': 'run', 'to': 'idle', 'when': [stopped]},
         ],

@@ -48,19 +48,27 @@ inline void DrawSkeleton(Renderer2D& r, const Skeleton2D& sk, const Affine2& roo
     }
 }
 
-// Every Transform2D + Skeleton2D, with the playing animation and its time under the root.
+// Every Transform2D + Skeleton2D, with every active track under the root: its index,
+// animation, time and, during a crossfade, how far the mix is.
 inline void DrawAll(Renderer2D& r, Registry& reg, float alpha = 1.f) {
     for (auto [e, t, sk] : reg.View<Transform2D, Skeleton2D>().each()) {
         if (!sk.data) continue;
         const Affine2 root = Skeletons::RootMatrix(t, reg.Raw().try_get<Interpolation>(e), alpha);
         DrawSkeleton(r, sk, root);
         if (const auto* tracks = reg.Raw().try_get<AnimTracks>(e)) {
-            const AnimTrack& tr = tracks->track[0];
-            if (tr.animation >= 0 && tr.animation < (int)sk.data->animations.size()) {
+            float y = root.y + 4.f;
+            for (int i = 0; i < kMaxAnimTracks; ++i) {
+                const AnimTrack& tr = tracks->track[i];
+                const bool playing = tr.animation >= 0 && tr.animation < (int)sk.data->animations.size();
+                if (!playing && !tr.IsMixing()) continue;
                 char buf[96];
-                std::snprintf(buf, sizeof buf, "%s %.2fs",
-                              sk.data->animations[(size_t)tr.animation].name.c_str(), (double)tr.time);
-                r.DrawTextSimple(buf, { root.x + 6.f, root.y + 4.f }, 10, kTextColor);
+                int  n = std::snprintf(buf, sizeof buf, "%d %s %.2fs", i,
+                                       playing ? sk.data->animations[(size_t)tr.animation].name.c_str() : "-",
+                                       playing ? (double)tr.time : 0.0);
+                if (tr.IsMixing() && n > 0 && n < (int)sizeof buf)
+                    std::snprintf(buf + n, sizeof buf - (size_t)n, " mix %d%%", (int)(tr.MixProgress() * 100.f));
+                r.DrawTextSimple(buf, { root.x + 6.f, y }, 10, kTextColor);
+                y += 11.f;
             }
         }
     }

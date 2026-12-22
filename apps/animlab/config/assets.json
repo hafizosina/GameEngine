@@ -5,8 +5,10 @@
         {"id": "tex.rig.parts", "type": "TEXTURE", "real": "assets/textures/rig_parts.png", "placeholder": "", "filter": "bilinear"},
         {"id": "tex.knight.parts", "type": "TEXTURE", "real": "assets/textures/knight_parts.png", "placeholder": "", "filter": "bilinear"},
         {"id": "tex.horse.parts", "type": "TEXTURE", "real": "assets/textures/horse_parts.png", "placeholder": "", "filter": "bilinear"},
+        {"id": "tex.fighter.parts", "type": "TEXTURE", "real": "assets/textures/fighter_parts.png", "placeholder": "", "filter": "bilinear"},
         {"id": "rig.stickman", "type": "DATA", "real": "config/rig/stickman.json", "placeholder": ""},
         {"id": "rig.knight", "type": "DATA", "real": "config/rig/knight.json", "placeholder": ""},
-        {"id": "rig.horse", "type": "DATA", "real": "config/rig/horse.json", "placeholder": ""}
+        {"id": "rig.horse", "type": "DATA", "real": "config/rig/horse.json", "placeholder": ""},
+        {"id": "rig.fighter", "type": "DATA", "real": "config/rig/fighter.json", "placeholder": ""}
     ]
 }
