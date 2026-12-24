@@ -139,6 +139,14 @@ public:
                     const uint16_t* indices, uint32_t indexCount, Color4 tint,
                     int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub);
 
+    // The same without the copy, for vertices computed on the spot (skinned meshes): BeginMesh gives
+    // room for `vertexCount` vertices in the arena; fill all of them, then call EndMesh at once
+    // (the pointer dies with the next submit). EndMesh culls like SubmitMesh, giving the room back.
+    MeshVertex* BeginMesh(uint32_t vertexCount);
+    bool EndMesh(TextureHandle texture, uint32_t vertexCount, const uint16_t* indices,
+                 uint32_t indexCount, Color4 tint, int16_t layer, float sortY, uint32_t tiebreak,
+                 uint32_t sub);
+
     // Sorts back to front. Flush calls it; separate so the order can be inspected headless.
     void Sort();
     // Sort, draw everything, then clear. Adds drawn/culled counts to renderer.Stats().

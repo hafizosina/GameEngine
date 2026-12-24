@@ -51,13 +51,30 @@ bool RenderQueue::SubmitMesh(TextureHandle texture, const MeshVertex* verts, uin
                              const uint16_t* indices, uint32_t indexCount, Color4 tint,
                              int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub) {
     if (!verts || !indices || vertexCount == 0 || indexCount < 3) return false;
+    std::copy(verts, verts + vertexCount, BeginMesh(vertexCount));
+    return EndMesh(texture, vertexCount, indices, indexCount, tint, layer, sortY, tiebreak, sub);
+}
+
+MeshVertex* RenderQueue::BeginMesh(uint32_t vertexCount) {
+    const size_t first = m_MeshVertices.size();
+    m_MeshVertices.resize(first + vertexCount);
+    return m_MeshVertices.data() + first;
+}
+
+bool RenderQueue::EndMesh(TextureHandle texture, uint32_t vertexCount, const uint16_t* indices,
+                          uint32_t indexCount, Color4 tint, int16_t layer, float sortY,
+                          uint32_t tiebreak, uint32_t sub) {
+    const size_t first = m_MeshVertices.size() - vertexCount;
+    if (!indices || vertexCount == 0 || indexCount < 3) { m_MeshVertices.resize(first); return false; }
     if (m_HasView) {
+        const MeshVertex* verts = &m_MeshVertices[first];
         float x0 = verts[0].pos.x, x1 = x0, y0 = verts[0].pos.y, y1 = y0;
         for (uint32_t i = 1; i < vertexCount; ++i) {
             x0 = std::min(x0, verts[i].pos.x); x1 = std::max(x1, verts[i].pos.x);
             y0 = std::min(y0, verts[i].pos.y); y1 = std::max(y1, verts[i].pos.y);
         }
         if (x1 < m_View.x || x0 > m_View.x + m_View.w || y1 < m_View.y || y0 > m_View.y + m_View.h) {
+            m_MeshVertices.resize(first);
             ++m_Culled;
             ++m_MeshesCulled;
             return false;
@@ -68,12 +85,11 @@ bool RenderQueue::SubmitMesh(TextureHandle texture, const MeshVertex* verts, uin
     cmd.kind = DrawKind::Mesh;
     MeshDraw& m   = cmd.payload.mesh;
     m.texture     = texture;
-    m.firstVertex = (uint32_t)m_MeshVertices.size();
+    m.firstVertex = (uint32_t)first;
     m.vertexCount = vertexCount;
     m.firstIndex  = (uint32_t)m_MeshIndices.size();
     m.indexCount  = indexCount;
     m.tint        = tint;
-    m_MeshVertices.insert(m_MeshVertices.end(), verts, verts + vertexCount);
     m_MeshIndices.insert(m_MeshIndices.end(), indices, indices + indexCount);
     m_Commands.push_back(cmd);
     m_Order.push_back(DrawSortKey::MakeGrouped(layer, sortY, tiebreak, sub, index));

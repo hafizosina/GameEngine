@@ -1,4 +1,5 @@
 #include "anim/SkeletonLoader.hpp"
+#include "anim/Skeleton.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
@@ -328,10 +329,11 @@ void LoadSlots(Ctx& c, const Json& root, SkeletonData& d, std::vector<std::strin
 
 // ── skins ────────────────────────────────────────────────────────────────────
 
-void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonTextureResolver& textures,
-                RegionAttachment& r) {
+// "texture" + "src" + "color": what a region and a mesh share. False if there is no texture.
+bool LoadTexturePart(Ctx& c, const Json& a, const std::string& where, const SkeletonTextureResolver& textures,
+                     AttachmentData& r) {
     const std::string tex = Str(c, a, "texture", where);
-    if (tex.empty()) { c.Error(where + ": missing 'texture' (asset ID)"); return; }
+    if (tex.empty()) { c.Error(where + ": missing 'texture' (asset ID)"); return false; }
     SkeletonTexture t = textures ? textures(tex) : SkeletonTexture{ {}, {}, true };
     if (t.missing) c.Warn(where + ": texture '" + tex + "' is missing (draws the fallback)");
     r.texture = t.handle;
@@ -345,6 +347,13 @@ void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonT
             r.src = { (*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(), (*it)[3].get<float>() };
         }
     }
+    r.color = ColorField(c, a, "color", r.color, where);
+    return true;
+}
+
+void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonTextureResolver& textures,
+                AttachmentData& r) {
+    if (!LoadTexturePart(c, a, where, textures, r)) return;
     r.x        = Num(c, a, "x", 0.f, where);
     r.y        = Num(c, a, "y", 0.f, where);
     r.rotation = Num(c, a, "rotation", 0.f, where);
@@ -352,7 +361,6 @@ void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonT
     r.scaleY   = Num(c, a, "scaleY", 1.f, where);
     r.width    = Num(c, a, "width",  std::fabs(r.src.w), where);
     r.height   = Num(c, a, "height", std::fabs(r.src.h), where);
-    r.color    = ColorField(c, a, "color", r.color, where);
     if (auto it = a.find("pivot"); it != a.end() && !it->is_null()) {
         if (!it->is_array() || it->size() != 2 || !(*it)[0].is_number() || !(*it)[1].is_number())
             c.Error(where + ": 'pivot' must be [px, py] (0..1 inside the rect)");
@@ -378,6 +386,123 @@ void LoadRegion(Ctx& c, const Json& a, const std::string& where, const SkeletonT
     r.uvs[3] = { r.src.x,           r.src.y + r.src.h };
 }
 
+// A flat list of finite numbers. False (with an error) if absent or malformed.
+bool Numbers(Ctx& c, const Json& o, const char* key, const std::string& where, std::vector<float>& out) {
+    const Json* arr = ArrayField(c, o, key, where);
+    if (!arr) { c.Error(where + ": missing '" + key + "'"); return false; }
+    out.reserve(arr->size());
+    for (const Json& v : *arr) {
+        if (!v.is_number() || !std::isfinite(v.get<float>())) { c.Error(where + ": '" + key + "' must hold numbers only"); return false; }
+        out.push_back(v.get<float>());
+    }
+    return true;
+}
+
+// {"type": "mesh", "texture", "src", "color", "vertices": [x, y, ...], "uvs": [u, v, ...] (0..1
+// inside src), "triangles": [i, j, k, ...], "bones": ["thigh", {"name": "shin", "x": 21}],
+// "weights": [[bone, weight, ...] per vertex]}. Without "bones" the mesh is rigid on the slot's bone.
+// A bone given as a name binds where the setup pose has it; as an object, at x / y / rotation in
+// the slot bone's space.
+bool LoadMesh(Ctx& c, const Json& a, const std::string& where, const SkeletonData& d,
+              const std::vector<Affine2>& setupWorld, uint16_t slot,
+              const SkeletonTextureResolver& textures, AttachmentData& r, MeshData& m) {
+    if (!LoadTexturePart(c, a, where, textures, r)) return false;
+    std::vector<float> xy, uv, tri;
+    if (!Numbers(c, a, "vertices", where, xy) || !Numbers(c, a, "uvs", where, uv) ||
+        !Numbers(c, a, "triangles", where, tri)) return false;
+    const size_t n = xy.size() / 2;
+    if (xy.size() % 2 != 0 || n < 3 || n > (size_t)MeshData::kMaxVertices) {
+        c.Error(where + ": 'vertices' must hold 3 to " + std::to_string(MeshData::kMaxVertices) + " x, y pairs");
+        return false;
+    }
+    if (uv.size() != xy.size()) { c.Error(where + ": 'uvs' must have one u, v pair per vertex"); return false; }
+    if (tri.empty() || tri.size() % 3 != 0 || tri.size() / 3 > (size_t)MeshData::kMaxTriangles) {
+        c.Error(where + ": 'triangles' must hold 1 to " + std::to_string(MeshData::kMaxTriangles) + " index triples");
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        m.vertices.push_back({ xy[i * 2], xy[i * 2 + 1] });
+        m.uvs.push_back({ r.src.x + uv[i * 2] * r.src.w, r.src.y + uv[i * 2 + 1] * r.src.h });
+    }
+    for (float t : tri) {
+        if (t < 0.f || t >= (float)n || t != std::floor(t)) {
+            c.Error(where + ": triangle index " + std::to_string(t) + " is not a vertex");
+            return false;
+        }
+        m.triangles.push_back((uint16_t)t);
+    }
+
+    const Json* bones = ArrayField(c, a, "bones", where);
+    if (!bones) {
+        if (a.contains("weights")) { c.Error(where + ": 'weights' without 'bones'"); return false; }
+        m.bones.push_back({ d.slots[slot].bone, {} });
+        for (size_t i = 0; i < n; ++i) {
+            m.influenceStart.push_back((uint32_t)i);
+            m.influences.push_back({ 0, 1.f });
+        }
+        m.influenceStart.push_back((uint32_t)n);
+        return true;
+    }
+    if (bones->empty() || bones->size() > (size_t)MeshData::kMaxBones) {
+        c.Error(where + ": 'bones' must list 1 to " + std::to_string(MeshData::kMaxBones) + " bones");
+        return false;
+    }
+    const Affine2& slotWorld = setupWorld[d.slots[slot].bone];
+    for (const Json& j : *bones) {
+        const bool        placed = j.is_object();
+        const std::string name   = placed ? Str(c, j, "name", where) : j.is_string() ? j.get<std::string>() : "";
+        const int         b      = d.FindBone(name);
+        if (b < 0) { c.Error(where + ": unknown bone " + j.dump()); return false; }
+        for (const MeshData::Bone& other : m.bones)
+            if (other.bone == b) { c.Error(where + ": bone '" + name + "' listed twice"); return false; }
+        MeshData::Bone mb;
+        mb.bone = (uint16_t)b;
+        if (placed) {
+            mb.bind = Affine2::FromTRS({ Num(c, j, "x", 0.f, where), Num(c, j, "y", 0.f, where) },
+                                       Num(c, j, "rotation", 0.f, where), { 1.f, 1.f }).Inverse();
+        } else {
+            if (std::fabs(setupWorld[(size_t)b].Determinant()) < 1e-9f) {
+                c.Error(where + ": bone '" + name + "' has zero scale in the setup pose, so nothing can be bound to it");
+                return false;
+            }
+            mb.bind = setupWorld[(size_t)b].Inverse() * slotWorld;
+        }
+        m.bones.push_back(mb);
+    }
+
+    const Json* weights = ArrayField(c, a, "weights", where);
+    if (!weights || weights->size() != n) { c.Error(where + ": 'weights' must have one [bone, weight, ...] list per vertex"); return false; }
+    bool rescaled = false;
+    for (size_t i = 0; i < n; ++i) {
+        const Json&       w  = (*weights)[i];
+        const std::string ww = where + " weights[" + std::to_string(i) + "]";
+        if (!w.is_array() || w.empty() || w.size() % 2 != 0 || w.size() / 2 > (size_t)MeshData::kMaxInfluences ||
+            !std::all_of(w.begin(), w.end(), [](const Json& v) { return v.is_number(); })) {
+            c.Error(ww + ": must be 1 to " + std::to_string(MeshData::kMaxInfluences) + " bone, weight pairs");
+            return false;
+        }
+        m.influenceStart.push_back((uint32_t)m.influences.size());
+        const size_t first = m.influences.size();
+        float sum = 0.f;
+        for (size_t k = 0; k < w.size(); k += 2) {
+            const float b = w[k].get<float>(), v = w[k + 1].get<float>();
+            if (b < 0.f || b >= (float)m.bones.size() || b != std::floor(b)) {
+                c.Error(ww + ": bone index " + w[k].dump() + " is not in 'bones'");
+                return false;
+            }
+            if (!(v >= 0.f)) { c.Error(ww + ": negative weight"); return false; }
+            if (v > 0.f) m.influences.push_back({ (uint16_t)b, v });
+            sum += v;
+        }
+        if (!(sum > 0.f) || !std::isfinite(sum)) { c.Error(ww + ": the weights add up to nothing"); return false; }
+        if (std::fabs(sum - 1.f) > 0.01f) rescaled = true;
+        for (size_t k = first; k < m.influences.size(); ++k) m.influences[k].weight /= sum;
+    }
+    m.influenceStart.push_back((uint32_t)m.influences.size());
+    if (rescaled) c.Warn(where + ": some vertex weights did not add up to 1 (rescaled)");
+    return true;
+}
+
 // Facing names: "facings": ["side", "front", "back"]; the first is the default.
 void LoadFacings(Ctx& c, const Json& root, SkeletonData& d) {
     const Json* arr = ArrayField(c, root, "facings", "facings");
@@ -398,7 +523,7 @@ void LoadFacings(Ctx& c, const Json& root, SkeletonData& d) {
 // for every entry; attachment = SkinData::kHidden for null.
 template<typename Put>
 void LoadSlotMap(Ctx& c, const Json& atts, const std::string& where, SkeletonData& d,
-                 const SkeletonTextureResolver& textures, Put put) {
+                 const std::vector<Affine2>& setupWorld, const SkeletonTextureResolver& textures, Put put) {
     for (auto it = atts.begin(); it != atts.end(); ++it) {
         const int slot = d.FindSlot(it.key());
         if (slot < 0) { c.Error(where + ": unknown slot '" + it.key() + "'"); continue; }
@@ -411,13 +536,21 @@ void LoadSlotMap(Ctx& c, const Json& atts, const std::string& where, SkeletonDat
             }
             if (!at->is_object()) { c.Error(aw + " must be an object (or null to hide it)"); continue; }
             const std::string type = Str(c, *at, "type", aw);
-            if (!type.empty() && type != "region") {
-                c.Error(aw + ": unsupported type '" + type + "' ('region' only; points go in \"sockets\")");
+            const bool isMesh = type == "mesh";
+            if (!type.empty() && type != "region" && !isMesh) {
+                c.Error(aw + ": unsupported type '" + type + "' (region, mesh; points go in \"sockets\")");
                 continue;
             }
-            RegionAttachment r;
+            AttachmentData r;
             r.name = at.key();
-            LoadRegion(c, *at, aw, textures, r);
+            if (isMesh) {
+                MeshData m;
+                if (!LoadMesh(c, *at, aw, d, setupWorld, (uint16_t)slot, textures, r, m)) continue;
+                r.mesh = (int16_t)d.meshes.size();
+                d.meshes.push_back(std::move(m));
+            } else {
+                LoadRegion(c, *at, aw, textures, r);
+            }
             put((uint16_t)slot, (uint16_t)InternName(d, r.name), (uint16_t)d.attachments.size());
             d.attachments.push_back(std::move(r));
         }
@@ -426,6 +559,9 @@ void LoadSlotMap(Ctx& c, const Json& atts, const std::string& where, SkeletonDat
 
 void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureResolver& textures) {
     const Json* arr = ArrayField(c, root, "skins", "skins");
+    std::vector<Affine2> setupWorld;   // where the bones are when a mesh is bound (no IK)
+    for (const BoneData& b : d.bones)
+        setupWorld.push_back(Skeletons::BoneWorld(b.parent >= 0 ? &setupWorld[(size_t)b.parent] : nullptr, b.setup, b.inherit));
     if (arr) {
         for (size_t i = 0; i < arr->size(); ++i) {
             const Json& s = (*arr)[i];
@@ -438,7 +574,7 @@ void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureR
             if (d.FindSkin(skin.name) >= 0) { c.Error(where + ": duplicate name"); continue; }
             skin.perSlot.resize(d.slots.size());
             if (const Json* atts = ObjectField(c, s, "attachments", where))
-                LoadSlotMap(c, *atts, where, d, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
+                LoadSlotMap(c, *atts, where, d, setupWorld, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
                     skin.perSlot[slot].push_back({ name, att });
                 });
             if (const Json* fac = ObjectField(c, s, "facings", where)) {
@@ -447,7 +583,7 @@ void LoadSkins(Ctx& c, const Json& root, SkeletonData& d, const SkeletonTextureR
                     const int fi = d.FindFacing(f.key());
                     if (fi < 0) { c.Error(where + ": unknown facing '" + f.key() + "' (declare it in \"facings\")"); continue; }
                     if (!f->is_object()) { c.Error(fw + " must map slots to attachments"); continue; }
-                    LoadSlotMap(c, *f, fw, d, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
+                    LoadSlotMap(c, *f, fw, d, setupWorld, textures, [&](uint16_t slot, uint16_t name, uint16_t att) {
                         skin.facingEntries.push_back({ (uint16_t)fi, slot, name, att });
                     });
                 }
@@ -608,6 +744,85 @@ void LoadBoneTimelines(Ctx& c, const Json& obj, const std::string& where, Skelet
     }
 }
 
+// Calls fn(attachment index) for every attachment any skin (any facing) has for (slot, name).
+template<typename Fn>
+void ForEachAttachment(const SkeletonData& d, uint16_t slot, int name, Fn fn) {
+    for (const SkinData& s : d.skins) {
+        if (slot < s.perSlot.size())
+            for (const SkinData::Entry& e : s.perSlot[slot])
+                if (e.name == name && e.attachment != SkinData::kHidden) fn(e.attachment);
+        for (const SkinData::FacingEntry& e : s.facingEntries)
+            if (e.slot == slot && e.name == name && e.attachment != SkinData::kHidden) fn(e.attachment);
+    }
+}
+
+// The pose span of a deformable (slot, attachment name), made on first use. -1 = error.
+int DeformSpanOf(Ctx& c, SkeletonData& d, uint16_t slot, const std::string& name, const std::string& where) {
+    const int ni = d.FindAttachmentName(name);
+    for (size_t i = 0; i < d.deforms.size(); ++i)
+        if (d.deforms[i].slot == slot && d.deforms[i].name == ni) return (int)i;
+    size_t count = 0;
+    bool   same  = true;
+    ForEachAttachment(d, slot, ni, [&](uint16_t att) {
+        const int m = d.attachments[att].mesh;
+        if (m < 0) return;   // another skin may draw a plain region here: it just doesn't deform
+        const size_t n = d.meshes[(size_t)m].vertices.size();
+        if (count == 0) count = n;
+        same = same && n == count;
+    });
+    if (count == 0) { c.Error(where + ": '" + name + "' is not a mesh of this slot"); return -1; }
+    if (!same) { c.Error(where + ": the skins' '" + name + "' meshes differ in vertex count, so they can't share a deform"); return -1; }
+    const uint32_t start = d.deformVertices;
+    ForEachAttachment(d, slot, ni, [&](uint16_t att) {
+        const int m = d.attachments[att].mesh;
+        if (m >= 0) d.meshes[(size_t)m].deformStart = (int)start;
+    });
+    d.deforms.push_back({ slot, (uint16_t)ni, start, (uint32_t)count });
+    d.deformVertices += (uint32_t)count;
+    return (int)d.deforms.size() - 1;
+}
+
+// "deform": { "face": [ {"time": 0}, {"time": 0.1, "first": 4, "offsets": [dx, dy, ...]} ] }.
+// Vertices a key does not list are at rest; "first" = the first vertex listed (0).
+void LoadDeforms(Ctx& c, const Json& obj, const std::string& where, uint16_t slot, SkeletonData& d,
+                 AnimationData& anim, float& lastTime) {
+    if (!obj.is_object()) { c.Error(where + " must map attachment names to keys"); return; }
+    for (auto at = obj.begin(); at != obj.end(); ++at) {
+        const std::string aw = where + " '" + at.key() + "'";
+        if (!at->is_array() || at->empty()) { c.Error(aw + ": must be a non-empty array of keys"); continue; }
+        const int span = DeformSpanOf(c, d, slot, at.key(), aw);
+        if (span < 0) continue;
+        const size_t count = d.deforms[(size_t)span].count;
+        DeformTimeline tl;
+        tl.span = (uint16_t)span;
+        bool ok = true;
+        for (size_t k = 0; k < at->size() && ok; ++k) {
+            const Json& key = (*at)[k];
+            const std::string kw = aw + " key " + std::to_string(k);
+            if (!key.is_object()) { c.Error(kw + " must be an object"); ok = false; break; }
+            float t;
+            ok = KeyTime(c, key, tl.times.empty() ? 0.f : tl.times.back(), k == 0, false, kw, t);
+            if (!ok) break;
+            std::vector<float> xy;
+            if (key.contains("offsets") && !Numbers(c, key, "offsets", kw, xy)) { ok = false; break; }
+            const float first = Num(c, key, "first", 0.f, kw);
+            if (first < 0.f || first != std::floor(first) || xy.size() % 2 != 0 || first + (float)(xy.size() / 2) > (float)count) {
+                c.Error(kw + ": 'first' and 'offsets' (x, y pairs) must stay inside the mesh's " + std::to_string(count) + " vertices");
+                ok = false;
+                break;
+            }
+            const size_t base = tl.offsets.size();
+            tl.offsets.resize(base + count);
+            for (size_t i = 0; i < xy.size() / 2; ++i)
+                tl.offsets[base + (size_t)first + i] = { xy[i * 2], xy[i * 2 + 1] };
+            tl.times.push_back(t);
+            tl.curves.push_back(CurveField(c, key, kw));
+            lastTime = std::max(lastTime, t);
+        }
+        if (ok) anim.deforms.push_back(std::move(tl));
+    }
+}
+
 void LoadSlotTimelines(Ctx& c, const Json& obj, const std::string& where, SkeletonData& d,
                        AnimationData& anim, float& lastTime) {
     for (auto st = obj.begin(); st != obj.end(); ++st) {
@@ -617,6 +832,7 @@ void LoadSlotTimelines(Ctx& c, const Json& obj, const std::string& where, Skelet
         if (!st->is_object()) { c.Error(sw + " must be an object of timelines"); continue; }
         for (auto tt = st->begin(); tt != st->end(); ++tt) {
             const std::string tw = sw + " " + tt.key();
+            if (tt.key() == "deform") { LoadDeforms(c, *tt, tw, (uint16_t)slot, d, anim, lastTime); continue; }
             if (!tt->is_array() || tt->empty()) { c.Error(tw + ": must be a non-empty array of keys"); continue; }
             if (tt.key() == "attachment") {
                 SlotAttachmentTimeline tl;
@@ -663,7 +879,7 @@ void LoadSlotTimelines(Ctx& c, const Json& obj, const std::string& where, Skelet
                 }
                 if (ok) anim.colors.push_back(std::move(tl));
             } else {
-                c.Error(sw + ": unknown timeline '" + tt.key() + "' (attachment, color)");
+                c.Error(sw + ": unknown timeline '" + tt.key() + "' (attachment, color, deform)");
             }
         }
     }

@@ -81,6 +81,31 @@ bool ApplyIk(const SkeletonData& data, const IkConstraintData& ik, Vec2 target, 
 // The local 2×3 matrix of a bone transform (rotation, scale, shear, position).
 Affine2 LocalMatrix(const BoneTransform& t);
 
+// ── Meshes ────────────────────────────────────────────────────────────────────────────────────
+// Skins a mesh with the current pose (pose.world, pose.deform): put(i, position) for every vertex,
+// in order, with `root` applied. Weights are linear blend; the matrices live on the stack.
+template<typename Put>
+void SkinMesh(const MeshData& mesh, const SkeletonPose& pose, const Affine2& root, Put&& put) {
+    Affine2 m[MeshData::kMaxBones];
+    for (size_t b = 0; b < mesh.bones.size(); ++b)
+        m[b] = root * pose.world[mesh.bones[b].bone] * mesh.bones[b].bind;
+    const Vec2* offsets = mesh.deformStart >= 0
+        && (size_t)mesh.deformStart + mesh.vertices.size() <= pose.deform.size()
+        ? pose.deform.data() + mesh.deformStart : nullptr;
+    for (size_t v = 0; v < mesh.vertices.size(); ++v) {
+        Vec2 p = mesh.vertices[v];
+        if (offsets) { p.x += offsets[v].x; p.y += offsets[v].y; }
+        Vec2 out{};
+        for (uint32_t k = mesh.influenceStart[v]; k < mesh.influenceStart[v + 1]; ++k) {
+            const Vec2  q = m[mesh.influences[k].bone].Apply(p);
+            const float w = mesh.influences[k].weight;
+            out.x += q.x * w;
+            out.y += q.y * w;
+        }
+        put(v, out);
+    }
+}
+
 // ── Skins and facing ──────────────────────────────────────────────────────────────────────────
 // The attachment a slot draws = the default skin, then each active skin in order (a later one
 // wins), each with its entries for the current facing over its facing-neutral ones. The result

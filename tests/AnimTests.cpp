@@ -258,7 +258,7 @@ TEST(AnimTimelinesRelativeToSetup) {
     Skeletons::ApplyAnimation(*r.data, a, 0.5f, sk.pose);
     CHECK_EQ(sk.pose.slots[0].attachment, (int16_t)r.data->FindAttachmentName("b"));
     // Region defaults: src = whole texture (64×32), size = src size, pivot centred.
-    const RegionAttachment& ra = r.data->attachments[0];
+    const AttachmentData& ra = r.data->attachments[0];
     CHECK(Near(ra.corners[0].x, -32.f) && Near(ra.corners[0].y, -16.f));
     CHECK(Near(ra.corners[2].x, 32.f) && Near(ra.corners[2].y, 16.f));
     CHECK(Near(ra.uvs[2].x, 64.f) && Near(ra.uvs[2].y, 32.f));

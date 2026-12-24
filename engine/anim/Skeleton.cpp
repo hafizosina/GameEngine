@@ -53,7 +53,7 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     SkeletonPose& p = skeleton.pose;
     if (!data) {
         p.local.clear(); p.applied.clear(); p.world.clear(); p.slots.clear(); p.drawOrder.clear();
-        p.attachments.clear();
+        p.attachments.clear(); p.deform.clear();
         p.mix = {};
         return;
     }
@@ -63,10 +63,12 @@ void Init(Skeleton2D& skeleton, const SkeletonData* data) {
     p.slots.resize(data->slots.size());
     p.drawOrder.resize(data->slots.size());
     p.attachments.resize(data->keyNames.size());
+    p.deform.resize(data->deformVertices);
     auto size = [data](PoseBuffer& b) {
         b.bones.resize(data->bones.size());
         b.slots.resize(data->slots.size());
         b.drawOrder.resize(data->slots.size());
+        b.deform.resize(data->deformVertices);
     };
     size(p.mix.to);
     size(p.mix.from);
@@ -187,6 +189,7 @@ void SetToSetupPose(const SkeletonData& data, SkeletonPose& pose) {
         pose.slots[i].color      = data.slots[i].color;
     }
     for (size_t i = 0; i < pose.drawOrder.size(); ++i) pose.drawOrder[i] = (uint16_t)i;
+    std::fill(pose.deform.begin(), pose.deform.end(), Vec2{});
 }
 
 float SampleKeys(const float* times, const float* values, int stride, const AnimCurve* curves,
@@ -205,7 +208,7 @@ namespace {
 // Shared by the pose (SkeletonPose) and the mixer's side buffers (PoseBuffer).
 void Sample(const SkeletonData& data, const AnimationData& anim, float time, bool delta,
             std::vector<BoneTransform>& bones, std::vector<SlotPose>& slots,
-            std::vector<uint16_t>& drawOrder) {
+            std::vector<uint16_t>& drawOrder, std::vector<Vec2>& deform) {
     static const BoneTransform kNoChange;
     for (const BoneTimeline& tl : anim.bones) {
         const int n = (int)tl.times.size();
@@ -239,6 +242,21 @@ void Sample(const SkeletonData& data, const AnimationData& anim, float time, boo
         c = { ToByte(ch(0)), ToByte(ch(1)), ToByte(ch(2)), ToByte(ch(3)) };
     }
 
+    for (const DeformTimeline& tl : anim.deforms) {
+        const int n = (int)tl.times.size();
+        const int i = KeyIndex(tl.times.data(), n, time);
+        const DeformSpan& span = data.deforms[tl.span];
+        if (i < 0 || (size_t)span.start + span.count > deform.size()) continue;
+        Vec2*       out = &deform[span.start];
+        const Vec2* a   = &tl.offsets[(size_t)i * span.count];
+        if (i == n - 1) { std::copy(a, a + span.count, out); continue; }
+        const Vec2* b  = a + span.count;
+        const float t0 = tl.times[(size_t)i], t1 = tl.times[(size_t)i + 1];
+        const float f  = AnimCurves::Apply(tl.curves[(size_t)i], (time - t0) / (t1 - t0));
+        for (uint32_t v = 0; v < span.count; ++v)
+            out[v] = { a[v].x + (b[v].x - a[v].x) * f, a[v].y + (b[v].y - a[v].y) * f };
+    }
+
     if (!anim.drawOrder.empty()) {
         const DrawOrderKey* key = nullptr;
         for (const DrawOrderKey& k : anim.drawOrder) {
@@ -258,12 +276,12 @@ void Sample(const SkeletonData& data, const AnimationData& anim, float time, boo
 } // namespace
 
 void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, SkeletonPose& pose) {
-    Sample(data, anim, time, false, pose.local, pose.slots, pose.drawOrder);
+    Sample(data, anim, time, false, pose.local, pose.slots, pose.drawOrder, pose.deform);
 }
 
 void ApplyAnimation(const SkeletonData& data, const AnimationData& anim, float time, PoseBuffer& pose,
                     bool delta) {
-    Sample(data, anim, time, delta, pose.bones, pose.slots, pose.drawOrder);
+    Sample(data, anim, time, delta, pose.bones, pose.slots, pose.drawOrder, pose.deform);
 }
 
 bool AdvanceTrack(AnimTrack& track, const SkeletonData& data, float dt, AnimEvents* events,

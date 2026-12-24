@@ -44,6 +44,7 @@ void Copy(const PoseBuffer& a, PoseBuffer& b) {   // same sizes: no allocation
     std::copy(a.bones.begin(), a.bones.end(), b.bones.begin());
     std::copy(a.slots.begin(), a.slots.end(), b.slots.begin());
     std::copy(a.drawOrder.begin(), a.drawOrder.end(), b.drawOrder.begin());
+    std::copy(a.deform.begin(), a.deform.end(), b.deform.begin());
 }
 
 // What an empty side shows: the pose below the track, or "no change" for an additive one.
@@ -51,9 +52,11 @@ void Base(const SkeletonPose& below, bool additive, PoseBuffer& out) {
     if (additive) {
         std::fill(out.bones.begin(), out.bones.end(), BoneTransform{});
         std::fill(out.slots.begin(), out.slots.end(), SlotPose{});
+        std::fill(out.deform.begin(), out.deform.end(), Vec2{});
     } else {
         std::copy(below.local.begin(), below.local.end(), out.bones.begin());
         std::copy(below.slots.begin(), below.slots.end(), out.slots.begin());
+        std::copy(below.deform.begin(), below.deform.end(), out.deform.begin());
     }
     std::copy(below.drawOrder.begin(), below.drawOrder.end(), out.drawOrder.begin());
 }
@@ -112,6 +115,18 @@ void Compose(const SkeletonData& data, const AnimTrack& t, const PoseBuffer& tra
             if (w >= 0.5f) p.attachment = track.slots[i].attachment;
         }
     }
+
+    for (const DeformSpan& span : data.deforms) {   // a mesh goes with its slot's bone
+        const float w = weightOf(data.slots[span.slot].bone);
+        if (w <= 0.f) continue;
+        for (uint32_t v = span.start; v < span.start + span.count; ++v) {
+            Vec2&      p = pose.deform[v];
+            const Vec2 s = track.deform[v];
+            p = t.additive ? Vec2{ p.x + s.x * w, p.y + s.y * w }
+                           : Vec2{ p.x + (s.x - p.x) * w, p.y + (s.y - p.y) * w };
+        }
+    }
+
     if (!t.additive && weight >= 0.5f)
         std::copy(track.drawOrder.begin(), track.drawOrder.end(), pose.drawOrder.begin());
 }
@@ -207,6 +222,10 @@ void UpdateTracks(const SkeletonData& data, SkeletonPose& pose, AnimTracks& trac
                 mb.to.bones[b] = LerpBone(from->bones[b], mb.to.bones[b], p, mb.mixTurn[i][b]);
             for (size_t s = 0; s < mb.to.slots.size(); ++s)
                 mb.to.slots[s].color = LerpColor(from->slots[s].color, mb.to.slots[s].color, p);
+            for (size_t v = 0; v < mb.to.deform.size(); ++v) {
+                const Vec2 a = from->deform[v], b = mb.to.deform[v];
+                mb.to.deform[v] = { a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p };
+            }
             Copy(mb.to, mb.shown[i]);   // in case the next frame interrupts this mix
         }
         Compose(data, t, mb.to, mb.weightTurn[i], pose);

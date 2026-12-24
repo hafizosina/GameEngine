@@ -1,4 +1,5 @@
 #pragma once
+#include "anim/Affine2.hpp"
 #include "anim/AnimControllerData.hpp"
 #include "anim/AnimCurve.hpp"
 #include "resources/Handle.hpp"
@@ -54,10 +55,12 @@ struct SlotData {
     Color4      color      = { 255, 255, 255, 255 };
 };
 
-// One textured quad, rigid on its slot's bone. Drawn as a 4-vertex mesh, so shear and non-uniform
-// scale of the bone draw correctly.
-struct RegionAttachment {
+// What a slot draws. A region is one textured quad, rigid on its slot's bone (drawn as a 4-vertex
+// mesh, so shear and non-uniform scale of the bone draw correctly). With `mesh` >= 0 it is a
+// deformable mesh instead: only name, texture, src and color apply, the rest is in MeshData.
+struct AttachmentData {
     std::string   name;                 // attachment name (as keyed in the skin)
+    int16_t       mesh = -1;            // index into SkeletonData::meshes, -1 = region
     TextureHandle texture;
     Rect          src;                  // texture pixels
     float         x = 0.f, y = 0.f;     // pivot position in bone space
@@ -70,6 +73,39 @@ struct RegionAttachment {
     // top-left, top-right, bottom-right, bottom-left (of the src rect).
     Vec2          corners[4] = {};
     Vec2          uvs[4]     = {};
+};
+
+// Textured triangles that bend with several bones (linear blend skinning, on the CPU at submit).
+// Vertices are drawn in one picture space: the slot bone's space at bind time. Each mesh bone has
+// a bind matrix (picture space → that bone's space), so at runtime
+//     p = Σ weight · World(bone) · bind(bone) · (vertex + deform offset)
+// The bind pose is the setup pose unless the file places a bone explicitly: a limb is drawn
+// straight even when the setup pose has the knee bent.
+struct MeshData {
+    static constexpr int kMaxBones      = 16;     // per mesh (the skinning matrices sit on the stack)
+    static constexpr int kMaxInfluences = 4;      // per vertex
+    static constexpr int kMaxVertices   = 2048;
+    static constexpr int kMaxTriangles  = 4096;
+
+    struct Bone      { uint16_t bone = 0; Affine2 bind; };
+    struct Influence { uint16_t bone = 0; float weight = 0.f; };   // bone = index into `bones`
+
+    std::vector<Vec2>      vertices;          // picture space
+    std::vector<Vec2>      uvs;               // texture pixels
+    std::vector<uint16_t>  triangles;         // 3 per triangle
+    std::vector<Bone>      bones;
+    std::vector<uint32_t>  influenceStart;    // vertex count + 1: vertex v uses [v, v + 1)
+    std::vector<Influence> influences;        // weights of a vertex add up to 1
+    int                    deformStart = -1;  // first offset in SkeletonPose::deform, -1 = never deformed
+};
+
+// The vertex offsets of one deformable (slot, attachment name): a span of SkeletonPose::deform.
+// Every mesh a skin puts there has the same vertex count, so an outfit deforms like the original.
+struct DeformSpan {
+    uint16_t slot  = 0;
+    uint16_t name  = 0;     // attachment name index
+    uint32_t start = 0;
+    uint32_t count = 0;     // vertices
 };
 
 // A set of attachments per slot. perSlot[slot] maps attachment name index → attachment index.
@@ -165,6 +201,15 @@ struct SlotColorTimeline {
     std::vector<AnimCurve> curves;
 };
 
+// Moves single vertices of a mesh (a blink, a grimace, cloth): offsets in the mesh's picture space,
+// added before skinning, so they turn and stretch with the bones.
+struct DeformTimeline {
+    uint16_t               span = 0;    // index into SkeletonData::deforms
+    std::vector<float>     times;
+    std::vector<Vec2>      offsets;     // span.count per key
+    std::vector<AnimCurve> curves;
+};
+
 struct DrawOrderKey {              // stepped
     float                 time = 0.f;
     std::vector<uint16_t> order;   // slot indices back to front; empty = setup order
@@ -184,6 +229,7 @@ struct AnimationData {
     std::vector<BoneTimeline>           bones;
     std::vector<SlotAttachmentTimeline> attachments;
     std::vector<SlotColorTimeline>      colors;
+    std::vector<DeformTimeline>         deforms;
     std::vector<DrawOrderKey>           drawOrder;
     std::vector<EventKey>               events;           // sorted by time
 };
@@ -226,7 +272,10 @@ struct SkeletonData {
     std::vector<IkConstraintData>   ik;               // application order
     std::vector<SlotData>           slots;            // setup draw order
     std::vector<std::string>        attachmentNames;  // interned; slots and keys refer by index
-    std::vector<RegionAttachment>   attachments;
+    std::vector<AttachmentData>     attachments;
+    std::vector<MeshData>           meshes;
+    std::vector<DeformSpan>         deforms;          // only what some animation deforms
+    uint32_t                        deformVertices = 0;   // size of SkeletonPose::deform
     std::vector<SkinData>           skins;            // [0] = "default"
     std::vector<SkinSetData>        skinSets;
     std::vector<std::string>        facings;          // [0] = the default facing; empty = no facings

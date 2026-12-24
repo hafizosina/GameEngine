@@ -36,6 +36,7 @@ struct PoseBuffer {
     std::vector<BoneTransform> bones;
     std::vector<SlotPose>      slots;
     std::vector<uint16_t>      drawOrder;
+    std::vector<Vec2>          deform;
 };
 
 // Working memory of the mixer, sized by Skeletons::Init. Not state game code reads.
@@ -58,6 +59,8 @@ struct SkeletonPose {
     std::vector<Affine2>       world;       // per bone: skeleton space (root of the entity = identity)
     std::vector<SlotPose>      slots;       // per slot
     std::vector<uint16_t>      drawOrder;   // slot indices, back to front
+    std::vector<Vec2>          deform;      // mesh vertex offsets (SkeletonData::deforms spans);
+                                            // empty unless an animation deforms a mesh
     std::vector<int16_t>       attachments; // per (slot, name) key (SkeletonData::AttachmentKey):
                                             // attachment index drawn, -1 = none. The combined
                                             // skins + facing; rebuilt only when those change.

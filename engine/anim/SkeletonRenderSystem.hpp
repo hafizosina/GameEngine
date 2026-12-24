@@ -53,7 +53,8 @@ inline Color4 Modulate(Color4 a, Color4 b) {
              (unsigned char)(a.b * b.b / 255), (unsigned char)(a.a * b.a / 255) };
 }
 
-// Submits one skeleton: every slot with an attachment, in pose draw order, as a 4-vertex mesh.
+// Submits one skeleton: every slot with an attachment, in pose draw order: a region as a 4-vertex
+// mesh, a mesh attachment skinned straight into the queue's arena.
 // All parts share (layer, sortY, tiebreak); the slot's draw-order position is the sub-index.
 // Returns the number of parts submitted (culled ones excluded).
 inline int SubmitSkeleton(const Skeleton2D& sk, const Affine2& root, RenderQueue& queue,
@@ -68,12 +69,22 @@ inline int SubmitSkeleton(const Skeleton2D& sk, const Affine2& root, RenderQueue
         const SlotPose& sp = sk.pose.slots[slot];
         const int att = SlotAttachment(sk, slot);
         if (att < 0) continue;
-        const RegionAttachment& r = d.attachments[(size_t)att];
+        const AttachmentData& r = d.attachments[(size_t)att];
+        const Color4 tint = Modulate(Modulate(sp.color, r.color), sk.tint);
+        if (tint.a == 0) continue;
+        if (r.mesh >= 0) {
+            const MeshData& mesh = d.meshes[(size_t)r.mesh];
+            const uint32_t  n    = (uint32_t)mesh.vertices.size();
+            MeshVertex*     out  = queue.BeginMesh(n);
+            SkinMesh(mesh, sk.pose, root, [&](size_t k, Vec2 p) { out[k] = { p, mesh.uvs[k] }; });
+            if (queue.EndMesh(r.texture, n, mesh.triangles.data(), (uint32_t)mesh.triangles.size(), tint,
+                              sk.layer, sortY, tiebreak, (uint32_t)i))
+                ++submitted;
+            continue;
+        }
         const Affine2 m = root * sk.pose.world[d.slots[slot].bone];
         MeshVertex v[4];
         for (int k = 0; k < 4; ++k) v[k] = { m.Apply(r.corners[k]), r.uvs[k] };
-        const Color4 tint = Modulate(Modulate(sp.color, r.color), sk.tint);
-        if (tint.a == 0) continue;
         if (queue.SubmitMesh(r.texture, v, 4, kQuad, 6, tint, sk.layer, sortY, tiebreak, (uint32_t)i))
             ++submitted;
     }
