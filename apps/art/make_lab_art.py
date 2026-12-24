@@ -312,7 +312,8 @@ def fill_rig(rig_file, regions):
                 else:
                     (x, y, w, h), uw, uh = regions[p]
                     o['src'] = [x, y, w, h]
-                    o['width'], o['height'] = uw, uh
+                    if o.get('type') != 'mesh':      # a mesh carries its own vertices
+                        o['width'], o['height'] = uw, uh
             for v in o.values():
                 visit(v)
         elif isinstance(o, list):
@@ -330,6 +331,8 @@ def compact_json(o, ind=0):
     flat = json.dumps(o)
     if len(flat) <= 110 or not isinstance(o, (dict, list)):
         return flat
+    if isinstance(o, list) and all(isinstance(v, (int, float)) or (isinstance(v, list) and all(isinstance(x, (int, float)) for x in v)) for v in o):
+        return flat                          # mesh data: vertices, triangles, weights
     pad = '  ' * (ind + 1)
     if isinstance(o, dict):
         inner = (',\n').join(f'{pad}{json.dumps(k)}: {compact_json(v, ind + 1)}' for k, v in o.items())

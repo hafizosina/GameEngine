@@ -22,6 +22,7 @@ std::vector<std::unique_ptr<LabTest>> MakeAnimLabTests() {
     t.push_back(MakeControllerLabTest());
     t.push_back(MakeHorseLabTest());
     t.push_back(MakeMixingLabTest());
+    t.push_back(MakeMeshLabTest());
     return t;
 }
 
@@ -368,6 +369,39 @@ void BuildAnimLabSelfTest(LabScript& L) {
     at([&L, num] { L.ExpectTrue("the slider sets the mix time", num("mix time (s)") > 0.3f, L.StatOf("mix time (s)")); });
     press("mix_bones");
     shot("mix_bones");
+
+    // 6. Meshes (stage 3): rigid parts on the left, the same fighter skinned on the right.
+    const char* kFace = "face offset now (units)";
+    go(5);
+    at([&L] { L.Expect("the soft skins load", "skeleton", "9 meshes, 1 deformable"); });
+    at([&L] { L.Expect("one mesh replaces two parts per limb", "parts drawn (left, right)", "13, 9"); });
+    wait(110);
+    at([&L] { L.Expect("the idle face blinks", "blinked", "yes"); });
+    shot("mesh_idle");
+    press("mesh_run"); wait(60);
+    at([&L] { L.Expect("both run", "body state", "run"); });
+    at([&L, num] { L.ExpectTrue("the knee really bends", num("knee bend, most (deg)") > 70.f, L.StatOf("knee bend, most (deg)")); });
+    shot("mesh_run");
+    press("mesh_wire"); shot("mesh_wire"); press("mesh_wire");
+    press("mesh_attack"); wait(6);
+    shot("mesh_attack");
+    wait(40);
+    press("mesh_flinch"); wait(3);
+    at([&L, num, kFace] { L.ExpectTrue("the flinch winces (additive deform)", num(kFace) > 1.f, L.StatOf(kFace)); });
+    shot("mesh_flinch");
+    wait(40);
+    at([&L, kFace] { L.Expect("...and leaves no trace", kFace, "0.00"); });
+    press("mesh_outfit");
+    at([&L] { L.Expect("the red outfit keeps the soft parts", "parts drawn (left, right)", "13, 9"); });
+    press("mesh_fall"); wait(70);
+    at([&L] { L.Expect("falls", "body state", "down"); });
+    at([&L, num, kFace] { L.ExpectTrue("the eye stays shut on the ground", num(kFace) > 1.f, L.StatOf(kFace)); });
+    shot("mesh_down");
+    press("mesh_fall"); press("mesh_idle"); wait(70);
+    at([&L] { L.Expect("gets up", "body state", "idle"); });
+    at([&L] { L.Expect("the leg mesh ended on the ankle in every pose", "limb ends off their joints, worst (units)", "0.000"); });
+    const char* kExtra = "leg line turns beyond the knee bend, worst (deg)";
+    at([&L, num, kExtra] { L.ExpectTrue("the leg bends without spikes or loops", num(kExtra) < 45.f, L.StatOf(kExtra)); });
 }
 
 } // namespace Zhenzhu

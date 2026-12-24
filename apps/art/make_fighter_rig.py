@@ -297,7 +297,103 @@ def fist_arm(s, W, H):
     s.shape(squircle(W - H * .5 - 1, H / 2, H * .5 - M * .8, H * .5 - M * .8, k=3.4), SKIN, outline=PART_OUTLINE)
 
 
+def leg_art(s, W, H):
+    """Thigh and shin as one straight trouser leg; the mesh bends it."""
+    d = smooth_path([(M, H * .5), (W * .05, H * .12), (W * .28, M), (W * .60, H * .10), (W * .92, H * .12), (W - M, H * .24),
+                     (W - M, H * .80), (W * .92, H * .90), (W * .60, H * .92), (W * .28, H - M), (W * .05, H * .88)])
+    s.shape(d, DARK, outline=PART_OUTLINE)
+
+
+def arm_art(colour):
+    def draw(s, W, H):
+        s.shape(squircle(W * .66, H / 2, W * .27, H * .36, k=5), SKIN, outline=PART_OUTLINE)
+        s.shape(squircle(W - H * .5 - 1, H / 2, H * .5 - M * .8, H * .5 - M * .8, k=3.4), SKIN, outline=PART_OUTLINE)
+        s.shape(squircle(W * .26, H / 2, W * .26 - M, H / 2 - M, k=5), colour, outline=PART_OUTLINE)
+    return draw
+
+
+# ── meshes (the "soft" skins): a grid over the picture, weighted to the bones it covers ──────────
+def grid_mesh(part, us, vs, place, bones=None, weigh=None):
+    """us, vs: grid lines over the picture (0..1); place(u, v) → slot bone space; weigh(x, y) → [bone, weight, ...]."""
+    pts = [(u, v, *place(u, v)) for v in vs for u in us]
+    n = len(us)
+    tri = [i for r in range(len(vs) - 1) for c in range(n - 1)
+           for i in (r * n + c, r * n + c + 1, (r + 1) * n + c + 1, (r + 1) * n + c + 1, (r + 1) * n + c, r * n + c)]
+    m = {'type': 'mesh', 'texture': 'tex.fighter.parts', 'part': part, 'src': [0, 0, 1, 1],
+         'vertices': [round(k, 3) for p in pts for k in p[2:]], 'uvs': [round(k, 4) for p in pts for k in p[:2]], 'triangles': tri}
+    if bones:
+        m |= {'bones': bones, 'weights': [weigh(p[2], p[3]) for p in pts]}
+    return m
+
+
+def blend(x, x0, x1):
+    """Weights going from bone 0 (x <= x0) to bone 1 (x >= x1)."""
+    k = round(smooth(min(1.0, max(0.0, (x - x0) / (x1 - x0)))), 4)
+    return [0, 1] if k == 0 else [1, 1] if k == 1 else [0, round(1 - k, 4), 1, k]
+
+
+def limb_mesh(part, upper, lower, joint, x0, w, h, soft):
+    """A straight limb from x0 (in the upper bone's space); more columns where it bends."""
+    xs = [x0, x0 + (joint - soft - x0) * .5] + [joint + soft * k / 3 for k in range(-3, 4)]
+    xs += [joint + soft + (x0 + w - joint - soft) * k for k in (.5, 1)]
+    return grid_mesh(part, [(x - x0) / w for x in xs], [0, .5, 1], lambda u, v: (x0 + u * w, (v - .5) * h),
+                     [upper, {'name': lower, 'x': joint}], lambda x, y: blend(x, joint - soft, joint + soft))
+
+
+def leg_mesh(s):
+    return limb_mesh('leg', f'{s}_thigh', f'{s}_shin', L1, -4, 48, 12, 6.0)
+
+
+def arm_mesh(s, part='arm'):
+    return limb_mesh(part, f'{s}_upper_arm', f'{s}_lower_arm', UP_ARM, -3, 36, 10, 4.5)
+
+
+def torso_mesh(part='torso'):
+    """Upright picture on a bone pointing up. The belt stays with the hips, the chest with the torso."""
+    return grid_mesh(part, [0, .25, .5, .75, 1], [k / 8 for k in range(9)], lambda u, v: (13 - (v - .5) * 36, (u - .5) * 22),
+                     ['torso', 'hips'], lambda x, y: blend(-x, -14, 3))
+
+
+EYE_U, EYE_V, EYE_R = .711, .509, .085       # the eye in head_side's picture
+HEAD_US = [0, .18, .36, .5, EYE_U - EYE_R, EYE_U, EYE_U + EYE_R, 1]
+HEAD_VS = [0, .12, .25, .38, EYE_V - EYE_R, EYE_V, EYE_V + EYE_R, .75, 1]
+
+
+def head_mesh():
+    return grid_mesh('head', HEAD_US, HEAD_VS, lambda u, v: (8 - (v - .5) * 24, 1 + (u - .5) * 24))
+
+
+def face(shut=0.0, hair=0.0):
+    """Deform offsets: `shut` 0..1 closes the eye, `hair` units throws the hair back."""
+    out = []
+    for v in HEAD_VS:
+        for u in HEAD_US:
+            x = y = 0.0
+            if abs(u - EYE_U) < EYE_R * 1.1 and abs(v - EYE_V) < EYE_R * 1.1:
+                x = (v - EYE_V) * 24 * .8 * shut       # up on the head is +x
+            elif v < .3 and u < .55:
+                y = -hair * (1 - v / .3)
+            out += [round(x, 3), round(y, 3)]
+    return {'offsets': out} if any(out) else {}
+
+
+def face_keys(*kv):
+    return {'head': {'deform': {'head': [{'time': t, **face(*f)} for t, *f in kv]}}}
+
+
+def add_faces(anims):
+    """Only the soft skins show these: a region has no vertices to move."""
+    end = {n: a['duration'] for n, a in anims.items()}
+    anims['idle']['slots'] = face_keys((0, 0), (1.3, 0), (1.37, 1), (1.43, 1), (1.52, 0))
+    anims['fall']['slots'] = face_keys((0, 0), (.1, .5), (.4, .5, 1.5), (end['fall'], 1))
+    anims['down']['slots'] = face_keys((0, 1))
+    anims['getup']['slots'] = face_keys((0, 1), (.25, 0))
+    anims['flinch']['slots'] |= face_keys((0, 0), (.05, 1, 2.5), (.2, 1, -1), (end['flinch'], 0))
+    return anims
+
+
 PARTS = {
+    'leg': (48, 12, leg_art), 'arm': (36, 10, arm_art(BLUE)), 'arm_red': (36, 10, arm_art(RED)),
     'torso': (22, 36, torso_art(BLUE, WHITE)), 'torso_red': (22, 36, torso_art(RED, GOLD)), 'head': (24, 24, head_side),
     'upper_arm': (20, 9, lambda s, W, H: limb(s, W, H, BLUE)), 'upper_arm_red': (20, 9, lambda s, W, H: limb(s, W, H, RED)),
     'lower_arm': (21, 9, fist_arm),
@@ -332,15 +428,24 @@ def build_rig():
         a |= {f'{s}_upper_arm': {'upper_arm': att('upper_arm', 7)}, f'{s}_lower_arm': {'lower_arm': att('lower_arm', 7.5)},
               f'{s}_thigh': {'thigh': att('thigh', 10)}, f'{s}_shin': {'shin': att('shin', 10)}, f'{s}_foot': {'foot': att('foot', 4, 1)}}
     red = {'torso': {'torso': att('torso_red', 13, 0, 90)}} | {f'{s}_upper_arm': {'upper_arm': att('upper_arm_red', 7)} for s in LEGS}
+    # The same slots and animations with bending parts: the lower halves are hidden, the upper slot draws the whole limb.
+    soft = {'torso': {'torso': torso_mesh()}, 'head': {'head': head_mesh()}}
+    soft_red = {'torso': {'torso': torso_mesh('torso_red')}}
+    for s in LEGS:
+        soft |= {f'{s}_thigh': {'thigh': leg_mesh(s)}, f'{s}_shin': {'shin': None},
+                 f'{s}_upper_arm': {'upper_arm': arm_mesh(s)}, f'{s}_lower_arm': {'lower_arm': None}}
+        soft_red |= {f'{s}_upper_arm': {'upper_arm': arm_mesh(s, 'arm_red')}}
     return {
         'skeleton': {'version': 1, 'note': 'Fighter: legs and upper body animate separately (controller layers). Generated by apps/art/make_fighter_rig.py.'},
         'bones': bones, 'slots': slots,
-        'skins': [{'name': 'default', 'attachments': a}, {'name': 'red', 'attachments': red}],
+        'skins': [{'name': 'default', 'attachments': a}, {'name': 'red', 'attachments': red},
+                  {'name': 'soft', 'attachments': soft}, {'name': 'soft_red', 'attachments': soft_red}],
+        'skinSets': {'soft': ['soft'], 'soft_red': ['soft', 'soft_red']},
         'masks': {'upper': {'bones': ['torso']}},
         'sockets': [{'name': 'blade', 'bone': 'n_lower_arm', 'x': LOW_ARM + 4, 'y': -26, 'rotation': -80}],
         'events': {'footstep': {}, 'hit': {'float': HIT_WINDOW}},
-        'animations': {'idle': oneshot(IDLE), 'walk': gait('walk'), 'run': gait('run'), 'attack': attack(), 'flinch': flinch(),
-                       'fall': oneshot(FALL), 'down': oneshot(DOWN), 'getup': oneshot(GETUP)},
+        'animations': add_faces({'idle': oneshot(IDLE), 'walk': gait('walk'), 'run': gait('run'), 'attack': attack(), 'flinch': flinch(),
+                       'fall': oneshot(FALL), 'down': oneshot(DOWN), 'getup': oneshot(GETUP)}),
         'controllers': {'fighter': controller()},
     }
 

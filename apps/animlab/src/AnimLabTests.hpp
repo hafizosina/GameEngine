@@ -18,5 +18,6 @@ std::unique_ptr<LabTest> MakeEffectsLabTest();
 std::unique_ptr<LabTest> MakeControllerLabTest();
 std::unique_ptr<LabTest> MakeHorseLabTest();
 std::unique_ptr<LabTest> MakeMixingLabTest();
+std::unique_ptr<LabTest> MakeMeshLabTest();
 
 } // namespace Zhenzhu
