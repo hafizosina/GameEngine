@@ -1,6 +1,6 @@
 # 05 — Current state
 
-Verified against the working tree on **2026-12-22** (branch `feat/anim-stage2`, from `feat/ui-framework`; not merged).
+Verified against the working tree on **2026-12-23** (branch `feat/anim-stage3`, from `feat/anim-stage2`; neither is merged).
 This is the project's single status file — if another doc disagrees with it, this one is right.
 Day-to-day task tracking lives in docket, project **GameEngine** (item `064QXR` for phase 10).
 
@@ -46,7 +46,7 @@ Guide: [../guide/ui.md](../guide/ui.md).
 and has no system members. The Box2D world is `World::physics`. Not yet checked
 by running `./build/MyGame` by eye.
 
-**Animation (`docs/design/animation.md`): stages 1, 2, 4, 5 and 6a done; test app Anim Lab (`apps/animlab`), playable test case Anim Proto (`apps/animproto`).** Skeleton core + Rig Lab (stage 1),
+**Animation (`docs/design/animation.md`): stages 1 to 5 and 6a done; test app Anim Lab (`apps/animlab`), playable test case Anim Proto (`apps/animproto`).** Skeleton core + Rig Lab (stage 1),
 IK constraints and the procedural stretch / squash layer (stage 4), shared tween core in `engine/tween/`
 and effect components (`HitFlash`, `Blink`, `AlphaFade`, `TweenTransform`, `CameraShake`) with the
 Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage 5
@@ -55,8 +55,11 @@ Effects Lab screen (stage 6a, [../guide/effects.md](../guide/effects.md)). Stage
 socket; `AddAnimationSystems`, not wired into `GameplayScene`: the demo has no skeletal character).
 Anim Lab screens 3 Controller & Skins and 4 Horse (walk, gallop, jump, bad landing → stumble, struggle, fall, get up); all lab textures redrawn as flat vector art by
 `apps/art/make_lab_art.py`. Stage 2 (2026-12-22, branch `feat/anim-stage2`): crossfades that can be interrupted, 4 tracks, bone
-masks, additive tracks, controller layers; Anim Lab screen 5 Mixing; new `rig.fighter`; Anim Proto. Next:
-stage 3 (meshes), with the fighter as its test case. Renderer fix: a textured mesh followed by a sprite with the same texture
+masks, additive tracks, controller layers; Anim Lab screen 5 Mixing; new `rig.fighter`; Anim Proto.
+Stage 3 (2026-12-23, branch `feat/anim-stage3`): mesh attachments (CPU skinning, up to 4 bones per vertex), deform
+timelines, mesh overlay; the fighter's `soft` skins; Anim Lab screen 6 Meshes, a Soft switch in Anim Proto. Left: 6b sprite
+clips, 7 authoring, the importer. Animation is verified on the desktop only, by decision: it runs the same code on
+Android; skinning time on a phone is unmeasured. Renderer fix: a textured mesh followed by a sprite with the same texture
 drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now leaves it in QUADS.
 
 **Physics + combat (Box2D v3, `docs/design/physics-combat.md`, 2026-12-05): steps 1–6 done.**
@@ -86,12 +89,12 @@ drew the sprite white (rlgl batch left in TRIANGLES) — `DrawTexturedMesh` now 
 **Linux**
 - `scons`, `scons app=uilab`, `scons app=animlab`, `scons app=tests` and the CMake targets build with
   0 warnings (2026-12-11).
-- `./build/AnimLab --selftest`: **135/135** (2026-12-22) (Rig Lab: pose, events, IK drag, bend,
+- `./build/AnimLab --selftest`: **148/148** (2026-12-23) (Rig Lab: pose, events, IK drag, bend,
   stretch, squash; Effects Lab: easing, flash, fade, blink, pop, shake; Controller & Skins: states,
-  hooks, facings, mirror, skins, socket; Horse: gait order, support, suspension, jump, bad landing, get up, hooves never below ground; Mixing).
-- `./build/AnimProto --selftest`: **24/24** (2026-12-22): walk, run, attack while running, hits, fall, get up, crowd of 30.
-- `./build/EngineTests`: **143/143**, also with `sanitize=1` (2026-12-22) (controller, hooks, lab rigs load).
-- `./build/UILab --selftest`: **88/88** (2026-12-22; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
+  hooks, facings, mirror, skins, socket; Horse: gait order, support, suspension, jump, bad landing, get up, hooves never below ground; Mixing; Meshes).
+- `./build/AnimProto --selftest`: **27/27** (2026-12-23): walk, run, attack while running, hits, fall, get up, crowd of 30.
+- `./build/EngineTests`: **155/155**, also with `sanitize=1` (2026-12-23) (controller, hooks, lab rigs load).
+- `./build/UILab --selftest`: **88/88** (2026-12-23; was 27/27 at phase 10) (synthetic multi-touch via `PointerTracker::PushRaw`: slide-off,
   long press, two buttons at once, 5 fingers lifted out of order, joystick + fire, radial menu, scroll vs.
   click).
 
@@ -127,6 +130,6 @@ keyboard. (Multi-touch was confirmed by the UI Lab run on 2026-12-14: all 16 scr
 Four automated tests: `./build/UILab --selftest` (UI + touch, needs a display), `./build/AnimLab
 --selftest` (animation, needs a display), `./build/AnimProto --selftest` (playable, needs a display) and `./build/EngineTests`
 (headless, `scons app=tests`; scene manager, resource handles, `World`, Box2D wrapper, the demo's
-simulation, combat and animation — 143 tests, see `docs/guide/build.md`; ASan
+simulation, combat and animation — 155 tests, see `docs/guide/build.md`; ASan
 variant via `sanitize=1`). Everything else is "it compiles, then run `./build/MyGame` (or the APK)
 and look at it". Budget for manual verification in any plan.

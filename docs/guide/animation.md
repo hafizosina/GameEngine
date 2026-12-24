@@ -1,4 +1,4 @@
-# Skeletal animation (stage 1: rigid parts · stage 2: mixing · stage 4: IK and the procedural layer · stage 5: controller, skins, sockets)
+# Skeletal animation (stage 1: rigid parts · stage 2: mixing · stage 3: meshes · stage 4: IK and the procedural layer · stage 5: controller, skins, sockets)
 
 Characters are built from textured parts on a bone hierarchy. Bones move, rotate, **scale and
 stretch** (and shear); slots draw region attachments in a draw order; animations key all of it in
@@ -9,7 +9,7 @@ data-defined **controller** picks the animation from parameters, **skins** and *
 ([Controller, skins, sockets](#controller-skins-facing-and-sockets-stage-5)). Design and later stages: [../design/animation.md](../design/animation.md).
 
 Code: `engine/anim/`. Test app: the **Anim Lab** (`scons app=animlab && ./build/AnimLab`): Rig Lab, Effects Lab,
-Controller & Skins, Horse, Mixing — see [Anim Lab](#anim-lab-test-app). Playable test case: the
+Controller & Skins, Horse, Mixing, Meshes — see [Anim Lab](#anim-lab-test-app). Playable test case: the
 **Anim Proto** (`scons app=animproto && ./build/AnimProto`), see [Anim Proto](#anim-proto-playable-test-case).
 
 ---
@@ -76,7 +76,7 @@ to setup), `Hold` plays once and holds the last frame. `finished` is set by `Onc
 | `SkeletonAnimSystem` | FrameAnimation | clears `AnimEvents`; per skeleton with `AnimTracks`: advance the tracks (events) → setup pose → each track over it, crossfaded, masked, weighted |
 | `SkeletonWorldSystem` | FrameAnimation, after it | `BoneOverrides` → bone world matrices (2×3 affine, one parent-first pass, skeleton space) → IK constraints (with `SkeletonTargets`) |
 | `SocketFollowSystem` | FrameAnimation, after the world pass | `SocketFollow` entities take their socket's position / rotation (and `Interpolation`, so they draw in step) |
-| `SkeletonRenderSystem::Submit` | scene Render | every slot with an attachment → a 4-vertex mesh in the `RenderQueue` |
+| `SkeletonRenderSystem::Submit` | scene Render | every slot with an attachment → the `RenderQueue`: a region as a 4-vertex mesh, a mesh skinned here |
 
 Events fire **exactly once** for every key the track passes: a frame covers `[previous, current)`, the
 end of a pass is inclusive, and a long frame that wraps fires the rest of this pass, any whole passes
@@ -97,7 +97,8 @@ slot's draw-order position, so the skeleton sorts with sprites as one unit and i
 
 ### Debug
 
-**F4** (desktop, debug builds) toggles the bone overlay for the top scene's registry: a line per bone
+**F4** (desktop, debug builds) toggles the bone overlay for the top scene's registry: mesh wireframes
+(each vertex coloured by the bones that pull it), a line per bone
 along its X axis (length × stretch), joints, and every active track: index, animation, time, and how far a crossfade is.
 `SkeletonDebugDraw::DrawSkeleton(renderer, sk, root, unit)` draws one skeleton anywhere (Rig Lab uses it
 inside its view transform).
@@ -154,7 +155,7 @@ Our own, format-neutral (an importer for an editor's format would load into the 
 | `skinSets` | name → list of skins, back to front: `{ "knight": ["red", "hat"] }` (stage 5) |
 | `sockets[]` | `name`, `bone`, `x`, `y`, `rotation` — a point on a bone that held items follow (stage 5) |
 | `controllers` | name → state machine, see [Controller JSON](#controller-json) (stage 5) |
-| attachment | `type` (`region`, the only one), `texture` (asset ID), `src` `[x, y, w, h]` px (whole texture), `x`, `y`, `rotation`, `scaleX`, `scaleY`, `width`, `height` (src size), `pivot` `[px, py]` 0..1 (`[0.5, 0.5]`: the point placed at x, y), `color` |
+| attachment | `type` (`region`, or `mesh`: see [Meshes](#meshes-and-deform-stage-3)), `texture` (asset ID), `src` `[x, y, w, h]` px (whole texture), `x`, `y`, `rotation`, `scaleX`, `scaleY`, `width`, `height` (src size), `pivot` `[px, py]` 0..1 (`[0.5, 0.5]`: the point placed at x, y), `color` |
 | `ik[]` | IK constraints — see [IK JSON](#ik-json) |
 | `events` | name → `{int, float, string}` defaults |
 | `animations` | name → `duration` (last key if longer), `bones`, `slots`, `drawOrder`, `events` |
@@ -171,6 +172,7 @@ Our own, format-neutral (an importer for an editor's format would load into the 
 | bone `shear` | `x`, `y` (0) | added to setup shear |
 | slot `attachment` | `name` (null = hide) | stepped |
 | slot `color` | `color` | replaces setup colour (interpolated per channel) |
+| slot `deform` | attachment name → keys with `offsets`, `first` (stage 3) | added to the mesh's vertices |
 | `drawOrder` | `order`: every slot once, back to front; `[]` = setup order | stepped |
 | `events` | `name`, optional `int` / `float` / `string` overrides | fired once when passed |
 
@@ -364,6 +366,58 @@ than 1 unit. The real cure is a foot IK target held on the ground.
 
 ---
 
+## Meshes and deform (stage 3)
+
+A `mesh` attachment is a picture cut into triangles whose points follow several bones, so one image
+bends across a knee or a waist. It sits in a skin like a region and works with skins, facings, slot
+colour, draw order, IK, squash and mirroring.
+
+```json
+"n_thigh": { "thigh": {
+  "type": "mesh", "texture": "tex.fighter.parts", "src": [286, 3, 192, 48],
+  "vertices": [-4, -6,  21, -6,  44, -6,   -4, 6,  21, 6,  44, 6],
+  "uvs":      [0, 0,  0.52, 0,  1, 0,      0, 1,  0.52, 1,  1, 1],
+  "triangles": [0, 1, 4,  4, 3, 0,  1, 2, 5,  5, 4, 1],
+  "bones":   ["n_thigh", { "name": "n_shin", "x": 21 }],
+  "weights": [[0, 1], [0, 0.5, 1, 0.5], [1, 1],  [0, 1], [0, 0.5, 1, 0.5], [1, 1]]
+} }
+```
+
+| Field | Meaning |
+|---|---|
+| `texture`, `src`, `color` | as for a region |
+| `vertices` | x, y per vertex, in the **slot bone's space** at bind time (3 to 2048 vertices) |
+| `uvs` | u, v per vertex, 0..1 inside `src` |
+| `triangles` | three vertex indices each, any winding (up to 4096) |
+| `bones` | the bones that pull it (up to 16). A name binds the bone where the **setup pose** has it; an object `{name, x, y, rotation}` puts it at that place in the slot bone's space, for a limb drawn straight on a rig that stands with bent knees. Without `bones` the mesh is rigid on the slot's bone. |
+| `weights` | per vertex: `[bone, weight, ...]`, bone = index into `bones`, 1 to 4 pairs. Rescaled to add up to 1 (with a warning if they were off). |
+
+A vertex is drawn at Σ weight · World(bone) · bind(bone) · (vertex + deform offset): linear blend
+skinning, on the CPU, written straight into the `RenderQueue`'s arena at submit (`BeginMesh` /
+`EndMesh`; `Skeletons::SkinMesh` is the plain function). Nothing is stored per instance or allocated.
+Give a joint a few extra columns of vertices and blend over about half the limb's width either side.
+
+**Deform** moves single vertices over time (a blink, a wince, cloth):
+
+```json
+"slots": { "head": { "deform": { "head": [
+    { "time": 1.30 }, { "time": 1.37, "first": 36, "offsets": [0, 0, -1.6, 0] }, { "time": 1.52 } ] } } }
+```
+
+`offsets` are x, y pairs in the same space as `vertices`, from vertex `first` (0) on; vertices a key
+does not list are at rest. They are applied before skinning, so they turn and stretch with the bones.
+Deforms crossfade, obey masks (the weight of the slot's bone) and add up on additive tracks. One
+timeline serves every skin's mesh of that (slot, name): they must have the same vertex count. A skin
+with a region there simply doesn't deform.
+
+**One image instead of two**: hide the lower part (`"n_shin": { "shin": null }`) and let the upper slot
+draw the whole limb. The fighter's `soft` and `soft_red` skin sets do this on the same animations.
+
+Cost: 31 soft fighters (361 vertices each) took 0.6 ms to skin and submit on the desktop debug build,
+against 0.3 ms for the rigid parts. Not measured on a phone.
+
+---
+
 ## Controller, skins, facing and sockets (stage 5)
 
 ### Controller
@@ -467,7 +521,7 @@ in FrameAnimation. The demo has no skeletal character yet, so `GameplayScene` do
 
 ```bash
 scons app=animlab && ./build/AnimLab          # desktop, mouse
-./build/AnimLab --selftest                    # synthetic touches, 135 checks → animlab-selftest.txt
+./build/AnimLab --selftest                    # synthetic touches, 148 checks → animlab-selftest.txt
 ANIMLAB_SCREEN=1 ./build/AnimLab              # open screen 2 (Effects Lab) directly
 bash scripts/build-android.sh debug animlab   # APK: com.zhenzhu.animlab, label "Anim Lab"
 ```
@@ -549,18 +603,26 @@ The fighter (`apps/art/make_fighter_rig.py`, 14 bones, 8 animations) is generate
 written into both apps that use it. Its walk and run divide the `speed` param (units / s) by their own
 ground speed, so feet don't skate. `red` is its second skin.
 
+## Meshes
+
+Anim Lab screen 6: two `rig.fighter` figures with the same input, rigid parts on the left and the `soft`
+skins on the right. Buttons: Idle, Walk, Run, Attack, Flinch, Fall, Mesh (wireframe and weights), Bones,
+Outfit, Slow. The self-test (13 checks) covers: parts drawn; the idle blink, the wince of a flinch and that it
+leaves no trace, the eye shut on the ground; the leg's end stays on the ankle joint (0.000 units) in every
+pose, and the leg's line turns no more than the knee's bend plus the small overshoot of linear blending.
+
 ## Anim Proto (playable test case)
 
 ```bash
 scons app=animproto && ./build/AnimProto            # WASD, J attack, H hit me, K fall; or the mouse
-./build/AnimProto --selftest                        # 24 checks, real touches; exit code = failures
+./build/AnimProto --selftest                        # 27 checks, real touches; exit code = failures
 bash scripts/build-android.sh release animproto     # com.zhenzhu.animproto, label "Anim Proto"
 ```
 
 `apps/animproto` uses the engine only (nothing from `game/`, no lab harness). One arena, a fighter on a
 joystick, dummies and a crowd. The fighter is a Box2D body; game code only sets `speed`, `attack`, `hurt`
 and `down`. The `hit` event opens the sword's window for as long as its float says; three hits knock a
-fighter down. On screen: Mixing on / off, Bones, Crowd 1 / 10 / 30, frame rate and animation time (also
+fighter down. On screen: Soft (meshes) on / off, Mixing on / off, Bones, Crowd 1 / 10 / 30, frame rate, animation and skinning time (also
 logged every 5 s). It exists to try animation features in motion: extend it, or replace it, when a new
 feature needs a different test case. Numbers: `apps/animproto/config/game_config.json`.
 
@@ -580,7 +642,8 @@ sizes and slice borders. Re-run it after changing a part or a rig's parts; never
 - **Importer** for an editor format (Spine JSON 4.2 is the leading candidate; decision pending).
 - Per-key `preserveVolume` / `minScale` / `maxScale` flags (keyed squash still writes both scales);
   IK softness; transform / path constraints; IK on bones with non-`normal` inheritance is approximate.
-- **Meshes / skinning / deform** — `region` is the only attachment type.
+- **Mesh authoring**: meshes come from a script (`grid_mesh` in `apps/art/make_fighter_rig.py`); there is no editor.
+  At very sharp bends linear blending thins the joint a little.
 - **Foot planting during a crossfade** (see [Mixing](#mixing-tracks-and-layers-stage-2)): a foot can dip
   a little; needs foot IK targets.
 - **Pose pool** in `World`: poses are per-instance buffers in `Skeleton2D` (sized at spawn, never per

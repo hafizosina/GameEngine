@@ -1,6 +1,6 @@
 # Design — 2D animation (skeletal first)
 
-> **Status: stages 1, 2, 4, 5 and 6a done (stage 2: 2026-12-22, branch `feat/anim-stage2`)** — stage 1: skeleton core with rigid parts, our JSON
+> **Status: stages 1 to 5 and 6a done (stage 3: 2026-12-23, branch `feat/anim-stage3`)** — stage 1: skeleton core with rigid parts, our JSON
 > format, events, mesh draw path, F4 overlay, Rig Lab. Stage 4: 1- and 2-bone IK constraints from JSON
 > (bendPositive, mix, stretch, compress, uniform, maxStretch) with runtime targets (`SkeletonTargets`),
 > and the procedural layer (`BoneOverrides`: per-bone scale / rotation, volume-preserving squash) plus a
@@ -12,7 +12,9 @@
 > since stage 2), skins on top of the default + `skinSets`, per-skin `facings`, `sockets` + `SocketFollow`;
 > the event hooks (hit window, footstep sound, spawn from a socket) are game code in
 > `game/src/animation/AnimHooks.hpp`. Stage 2: crossfades, 4 tracks, bone masks,
-> additive tracks, controller layers. Stages 3, 6b, 7 and the importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
+> additive tracks, controller layers. Stage 3: `mesh` attachments, CPU skinning, deform timelines (no
+> `SkinningSystem` and no per-instance vertex buffer: vertices are skinned straight into the `RenderQueue`
+> at submit; no `hull` field, the overlay draws every triangle). Stages 6b, 7 and the importer are not implemented. Deviations: poses are per-instance buffers in `Skeleton2D` (sized at
 > spawn), not a `SkeletonPosePool` in `World`; there is no separate `IKSystem` / `BoneOverrideSystem` —
 > `SkeletonWorldSystem` runs procedural layer → world pass → IK in one call (same order as designed);
 > look-at is a one-bone IK constraint with a runtime target, and velocity stretch / impact squash /
@@ -146,7 +148,7 @@ landing, from JSON, on Linux and the phone.
   (upper-body bones only, via a bone mask), track 2 = additive hit flinch.
 - Additive mode for tracks (adds deltas, including scale deltas, to the pose below).
 
-## Stage 3 — meshes and deformation
+## Stage 3 — meshes and deformation  (done 2026-12-23, see status)
 
 - `mesh` attachments: vertices, UVs, triangles, bone weights (≤4 per vertex), hull for the overlay.
 - `SkinningSystem` (CPU linear blend skinning into the pose pool's vertex buffer).

@@ -455,6 +455,7 @@ sub → submission index (total, NaN-safe). Commands are `{DrawKind, DrawPayload
 bool SubmitMesh(TextureHandle, const MeshVertex*, uint32_t vcount, const uint16_t* idx, uint32_t icount,
                 Color4 tint, int16_t layer, float sortY, uint32_t tiebreak, uint32_t sub);
 ```
+`BeginMesh(vcount)` / `EndMesh(...)` do the same without the copy: the caller fills the arena (skinned meshes).
 Copies vertices (`MeshVertex {pos, uv}`, uv in texture pixels) and indices into a per-queue arena (cleared
 per pass, never shrunk); culled by vertex bounds. Key `DrawSortKey::MakeGrouped`: texture slot =
 `kGroupSlot` (after sprites at equal y), `sub` orders a group's parts — a skeleton never splits. Drawn by
@@ -486,7 +487,7 @@ Guide: `docs/guide/animation.md`. No raylib below the render system; skeleton ma
 
 | File | What |
 |---|---|
-| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `RegionAttachment` (bone-space corners + pixel UVs precomputed), `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds), `IkConstraintData` (1- or 2-bone, target bone, mix, bendPositive, stretch / compress / uniform / maxStretch; `ik` in application order); stage 5: `facings`, `skinSets`, `SocketData` (`sockets`), `controllers`, skin facing entries; `FindSkin/FindSkinSet/FindFacing/FindSocket/FindController/FindEvent`; stage 2: `BoneMaskData` (`masks`, `FindMask`) |
+| `SkeletonData.hpp` | immutable shared data: `BoneData` (parent-first, `BoneTransform` setup, `BoneInherit`), `SlotData`, `AttachmentData` (a region: bone-space corners + pixel UVs precomputed; or `mesh` = index into `meshes`), stage 3: `MeshData` (vertices, UVs, triangles, bones with bind matrices, weights), `DeformSpan`, `DeformTimeline`, `SkinData` (per-slot name→attachment), `EventData`, `AnimationData` (bone rotate/translate/scale/shear, slot attachment/colour, draw order, event keys; seconds), `IkConstraintData` (1- or 2-bone, target bone, mix, bendPositive, stretch / compress / uniform / maxStretch; `ik` in application order); stage 5: `facings`, `skinSets`, `SocketData` (`sockets`), `controllers`, skin facing entries; `FindSkin/FindSkinSet/FindFacing/FindSocket/FindController/FindEvent`; stage 2: `BoneMaskData` (`masks`, `FindMask`) |
 | `AnimCurve.hpp` | linear / stepped / normalised cubic bezier; `AnimCurves::Apply` |
 | `Affine2.hpp` | 2×3 matrix: `Apply`, `ApplyVector`, `*`, `Inverse`, `FromTRS` |
 | `SkeletonLoader.hpp/.cpp` | our JSON → `SkeletonData` + validation (`errors` fatal, `warnings`); texture resolver callback |
