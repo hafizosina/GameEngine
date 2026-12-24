@@ -2,7 +2,7 @@
 // path the Android input hook uses). ANIMPROTO_SHOTS=1 also saves screenshots.
 #include "ProtoScene.hpp"
 #include "anim/AnimController.hpp"
-#include "anim/Skeleton2D.hpp"
+#include "anim/Skeleton.hpp"
 #include "core/Application.hpp"
 #include "core/ServiceLocator.hpp"
 #include "ecs/components/Transform2D.hpp"
@@ -138,6 +138,17 @@ void ProtoScene::BuildSelfTest() {
     letGo();
     press("mixing");
     press("bones"); shot("bones"); press("bones");
+    auto thighMesh = [this] {
+        const auto& sk = m_Registry.Get<Skeleton2D>(m_Player);
+        const int a = Skeletons::SlotAttachment(sk, m_Rig->FindSlot("n_thigh"));
+        return a >= 0 && m_Rig->attachments[(size_t)a].mesh >= 0;
+    };
+    at([this, thighMesh] { Check("the fighter is drawn with meshes", thighMesh(), "thigh slot"); });
+    press("soft");
+    at([this, thighMesh] { Check("Soft off: rigid parts", !thighMesh(), "thigh slot"); });
+    shot("rigid");
+    press("soft");
+    at([this, thighMesh] { Check("Soft on again", thighMesh(), "thigh slot"); });
 
     press("crowd"); press("crowd"); wait(180);
     at([this] { Check("a crowd of 30", m_Others.size() == 30, std::to_string(m_Others.size())); });
@@ -152,9 +163,12 @@ void ProtoScene::BuildSelfTest() {
         Check("the crowd is moving", idle < 25, std::to_string(idle) + " idle");
     });
     shot("crowd");
-    at([this] {
+    auto soft = std::make_shared<float>();
+    at([this, soft] { *soft = m_SubmitMs; });
+    press("soft"); wait(90);   // the same crowd in rigid parts, for the cost line below
+    at([this, soft] {
         LOG_INFO("selftest finished: " + std::to_string(s_Failures) + " failure(s), " + std::to_string(m_Checks)
-                 + " checks; crowd 30: animation " + std::to_string(m_WorldMs) + " ms, frame " + std::to_string(m_FrameMs) + " ms");
+                 + " checks; crowd 30: animation " + std::to_string(m_WorldMs) + " ms, skinning + submit " + std::to_string(*soft) + " ms (rigid parts " + std::to_string(m_SubmitMs) + " ms), frame " + std::to_string(m_FrameMs) + " ms");
         Application::Quit();
     });
 }

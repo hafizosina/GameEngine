@@ -37,6 +37,8 @@ private:
     Entity SpawnFighter(Vec2 pos, bool player);
     void   SetCrowd(int count);
     void   SetMixing(bool on);
+    void   SetSoft(bool on);
+    void   Dress(Entity e);
     void   ReadInput();
     void   RefreshStatus(float dt);
 
@@ -57,7 +59,7 @@ private:
     int                  m_CrowdStep = 0, m_Dummies = 0;
     Entity               m_Player = NullEntity;
     std::vector<Entity>  m_Others;
-    bool                 m_Mixing = true, m_ShowBones = false;
+    bool                 m_Mixing = true, m_ShowBones = false, m_Soft = true;
 
     RenderQueue          m_Queue;
     SkeletonRenderSystem m_Skeletons;
@@ -66,9 +68,10 @@ private:
     UIJoystick* m_Stick = nullptr;
     UIButton*   m_MixButton = nullptr;
     UIButton*   m_BonesButton = nullptr;
+    UIButton*   m_SoftButton = nullptr;
     UIButton*   m_CrowdButton = nullptr;
     UILabel*    m_Status = nullptr;
-    float       m_WorldMs = 0.f, m_FrameMs = 0.f, m_StatusLeft = 0.f, m_LogLeft = 0.f;
+    float       m_WorldMs = 0.f, m_SubmitMs = 0.f, m_FrameMs = 0.f, m_StatusLeft = 0.f, m_LogLeft = 0.f;
 
     bool                              m_SelfTest = false;
     std::deque<std::function<void()>> m_Steps;

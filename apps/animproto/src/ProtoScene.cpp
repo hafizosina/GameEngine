@@ -35,7 +35,8 @@ constexpr float  kStatusEvery = 0.25f;   // s between status text updates
 constexpr float  kLogEvery    = 5.f;     // s between frame-rate lines in the log
 constexpr float  kSmooth      = 0.05f;
 
-constexpr const char* kPlayerSkin = nullptr;   // the default (blue) skin
+// Skin sets: the player is blue, the others red; "soft" = bending meshes instead of rigid parts.
+constexpr const char* kSoftSets[] = { "soft_red", "soft" };   // [is player]
 constexpr const char* kOtherSkin  = "red";
 
 } // namespace
@@ -116,7 +117,8 @@ Entity ProtoScene::SpawnFighter(Vec2 pos, bool player) {
     m_Registry.Emplace<Fighter>(e);
     auto& sk = m_Registry.Emplace<Skeleton2D>(e);
     Skeletons::Init(sk, m_Rig);
-    if (const char* skin = player ? kPlayerSkin : kOtherSkin) Skeletons::SetSkin(sk, m_Rig->FindSkin(skin));
+    if (player) m_Player = e;
+    Dress(e);
     auto& tracks = m_Registry.Emplace<AnimTracks>(e);
     m_Registry.Emplace<AnimEvents>(e);
     auto& ctrl = m_Registry.Emplace<AnimController>(e);
@@ -151,6 +153,19 @@ void ProtoScene::SetMixing(bool on) {
     m_MixButton->label = on ? "Mixing: on" : "Mixing: off";
 }
 
+void ProtoScene::Dress(Entity e) {
+    auto& sk = m_Registry.Get<Skeleton2D>(e);
+    const bool player = e == m_Player;
+    if (m_Soft) Skeletons::SetSkinSet(sk, m_Rig->FindSkinSet(kSoftSets[player]));
+    else        Skeletons::SetSkin(sk, player ? 0 : m_Rig->FindSkin(kOtherSkin));
+}
+
+void ProtoScene::SetSoft(bool on) {
+    m_Soft = on;
+    for (auto [e, f] : m_Registry.View<Fighter>().each()) Dress(e);
+    m_SoftButton->label = on ? "Soft: on" : "Soft: off";
+}
+
 void ProtoScene::BuildHud() {
     m_Stick = m_Canvas.Add<UIJoystick>();
     m_Stick->name = "stick";
@@ -181,6 +196,7 @@ void ProtoScene::BuildHud() {
         m_ShowBones = !m_ShowBones;
         m_BonesButton->label = m_ShowBones ? "Bones: on" : "Bones: off";
     });
+    m_SoftButton = button("soft", "Soft: on", Anchor::TopRight, { -620.f, 16.f }, kSwitch, [this] { SetSoft(!m_Soft); });
     m_Status = m_Canvas.Add<UILabel>("");
     m_Status->position = { 20.f, 20.f };
     m_Status->size     = { 520.f, 60.f };
@@ -229,8 +245,8 @@ void ProtoScene::Update(float dt) {
 
 void ProtoScene::RefreshStatus(float dt) {
     char buf[160];
-    std::snprintf(buf, sizeof buf, "%d fps   animation %.2f ms   hits %d", ServiceLocator::Get<Timer>()->GetFPS(),
-                  (double)m_WorldMs, m_Sword ? m_Sword->Hits() : 0);
+    std::snprintf(buf, sizeof buf, "%d fps   animation %.2f + skinning %.2f ms   hits %d", ServiceLocator::Get<Timer>()->GetFPS(),
+                  (double)m_WorldMs, (double)m_SubmitMs, m_Sword ? m_Sword->Hits() : 0);
     m_StatusLeft -= dt;
     if (m_StatusLeft <= 0.f) { m_StatusLeft = kStatusEvery; m_Status->text = buf; }
     m_LogLeft -= dt;
@@ -256,7 +272,9 @@ void ProtoScene::Render() {
         r->DrawRectRounded({ p.x - sw * 0.5f, p.y - sh * 0.5f, sw, sh }, sh * 0.5f, kShadow);
     }
     m_Queue.Begin();
-    m_Skeletons.Submit(m_Registry, m_Queue, alpha);
+    const auto t0 = std::chrono::steady_clock::now();
+    m_Skeletons.Submit(m_Registry, m_Queue, alpha);   // meshes are skinned here
+    m_SubmitMs += (std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count() - m_SubmitMs) * kSmooth;
     m_Queue.Flush(*r);
     if (m_ShowBones) SkeletonDebugDraw::DrawAll(*r, m_Registry, alpha);
 }
